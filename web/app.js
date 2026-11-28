@@ -348,10 +348,11 @@ function renderSidebar() {
   nav.textContent = '';
   const live = notes().filter((n) => !n.deleted);
   const count = (pred) => live.filter(pred).length;
+  const hidden = hiddenFolderIds();
   const items = [
-    { id: 'all', name: 'All notes', n: live.length },
+    { id: 'all', name: 'All notes', n: count((n) => !hidden.has(n.data.folder)) },
     { id: 'inbox', name: 'Unfiled', n: count((n) => !n.data.folder || !state.records.get(keyOf('folder', n.data.folder)) || state.records.get(keyOf('folder', n.data.folder)).deleted) },
-    ...folders().map((f) => ({ id: f.id, name: f.data.name, n: count((n) => n.data.folder === f.id), folder: true })),
+    ...folders().map((f) => ({ id: f.id, name: f.data.name, n: count((n) => n.data.folder === f.id), folder: true, hidden: !!f.data.hideFromAll })),
     { id: 'reminders', name: '⏰ Reminders', n: count((n) => !!n.data.remind?.at) },
     ...allTags().map(([t, c]) => ({ id: `tag:${t}`, name: `#${t}`, n: c, tag: true })),
     { id: 'trash', name: 'Trash', n: notes().filter((n) => n.deleted && !n.data.purged).length },
@@ -370,6 +371,13 @@ function renderSidebar() {
     name.className = 'folder-name';
     if (it.folder) name.append(folderIcon(it.id));
     name.append(it.name);
+    if (it.hidden) {
+      const eye = document.createElement('span');
+      eye.className = 'hidden-mark';
+      eye.title = 'Hidden from All notes';
+      eye.textContent = '🙈';
+      name.append(eye);
+    }
     const right = document.createElement('span');
     const c = document.createElement('span');
     c.className = 'count';
@@ -451,6 +459,11 @@ function folderMenu(id, anchor) {
     return b;
   };
   m.append(title, row,
+    btn(f.data.hideFromAll ? '👁 Show in All notes' : '🙈 Hide from All notes', async () => {
+      await save('folder', id, { ...f.data, hideFromAll: f.data.hideFromAll ? undefined : true });
+      renderSidebar(); renderList();
+      toast(f.data.hideFromAll ? `"${f.data.name}" shows in All notes again` : `"${f.data.name}" is hidden from All notes`);
+    }),
     btn('✏️ Rename', () => renameFolder(id)),
     btn('🗑 Delete folder', () => deleteFolder(id), 'danger'));
   m.classList.remove('hidden');
@@ -521,14 +534,18 @@ function searchText(n) {
   return `${n.data.title || ''}\n${n.data.text || ''}\n${inkText(n.id)}\n${pics.map(imgText).join('\n')}`;
 }
 function imgText(fileId) { const r = state.records.get(keyOf('imgtext', fileId)); return r && !r.deleted ? r.data.text || '' : ''; }
+// Folders set to "Hide from All notes": their notes only show inside the folder itself (and in Reminders).
+function hiddenFolderIds() { return new Set(folders().filter((f) => f.data.hideFromAll).map((f) => f.id)); }
 function visibleNotes() {
   const folderIds = new Set(folders().map((f) => f.id));
+  const hidden = hiddenFolderIds();
   const match = buildMatcher(state.query.trim());
   return notes().filter((n) => {
     if (state.view === 'trash') { if (!n.deleted || n.data.purged) return false; }
     else {
       if (n.deleted) return false;
       if (state.view === 'inbox' && n.data.folder && folderIds.has(n.data.folder)) return false;
+      if (hidden.has(n.data.folder) && state.view !== n.data.folder && state.view !== 'reminders') return false;
       if (state.view === 'reminders') { if (!n.data.remind?.at) return false; }
       else if (state.view.startsWith('tag:')) { if (!tagsOf(n).has(state.view.slice(4))) return false; }
       else if (state.view !== 'all' && state.view !== 'inbox' && n.data.folder !== state.view) return false;
@@ -3173,7 +3190,8 @@ var recentTimer = null;  // var: renderList can run before this line
 function pushRecentSoon() {
   clearTimeout(recentTimer);
   recentTimer = setTimeout(() => {
-    const list = notes().filter((n) => !n.deleted)
+    const hidden = hiddenFolderIds();
+    const list = notes().filter((n) => !n.deleted && !hidden.has(n.data.folder))
       .sort((a, b) => (Number(!!b.data.pinned) - Number(!!a.data.pinned)) || (b.updated_at - a.updated_at))
       .slice(0, 5)
       .map((n) => {

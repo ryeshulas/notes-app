@@ -2,6 +2,9 @@
 
 The version shows in the app under the folder menu. Each change gets a new number.
 
+## 0.31.0
+- Folders can be hidden from **All notes**: folder ⋯ → 🙈 Hide from All notes. Their notes only show when you open that folder (reminders still show in ⏰ Reminders); they're also left out of search from All notes and the Android widget. The folder gets a 🙈 mark; ⋯ → 👁 Show in All notes undoes it.
+
 ## 0.30.0 (Android app 1.2.0)
 - **Attach files** to a note: 📎 in the Type toolbar (any kind of file, up to 50 MB each). Tap the file to open it, ⤓ to save a copy. The file name is searchable. On Android, files open in the right app (PDF viewer, Word, etc.).
 - **Import a document as a note:** 📄 Import document in the folder menu (or 📄 Templates → Import a document). Word (.docx) keeps headings, bold/italic, lists, tables, links and pictures; text files keep bullets and numbering; PDFs bring in their text (scanned PDFs come in as pages you can write on). The original Word/PDF file is attached at the end of the note. Several files at once make several notes, in the folder you're viewing.
