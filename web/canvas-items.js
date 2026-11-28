@@ -143,7 +143,7 @@ const CanvasItems = (() => {
     ctx.restore();
   }
 
-  function create(layer, { scale, onChange, fileURL, onEditStart, barHost, barExtras }) {
+  function create(layer, { scale, onChange, fileURL, onEditStart, barHost, barExtras, onView }) {
     let items = [];
     let mode = 'pen';          // 'pen' (items ignore input) | 'select' | 'text'
     let selected = null;       // item id
@@ -186,6 +186,7 @@ const CanvasItems = (() => {
       }
     }
 
+    let lastTap = { id: null, t: 0 };
     function renderItem(it) {
       let el = els.get(it.id);
       if (!el) {
@@ -198,6 +199,7 @@ const CanvasItems = (() => {
           const img = document.createElement('img');
           img.alt = '';
           img.draggable = false;
+          el.addEventListener('dblclick', (e) => { e.stopPropagation(); const cur = byId(it.id); if (cur && onView) onView(cur.file); });
           el.append(img);
           const handle = document.createElement('div');
           handle.className = 'resize-handle';
@@ -346,6 +348,7 @@ const CanvasItems = (() => {
         btn('+', 'Bigger', () => setImageWidth(it, imagePct(it) + 10));
         btn('Full width', 'Fit the width of the page', () => { it.x = 0; setImageWidth(it, 100); });
       }
+      if (it.k === 'img' && onView) btn('⤢ View', 'View full screen', () => onView(it.file));
       if (it.k === 'img') btn(it.lock ? '🔓 Unlock' : '🔒 Lock', it.lock ? 'Allow moving and resizing' : 'Keep it in place so you can write on it', () => { it.lock = it.lock ? undefined : 1; render(); changed(); });
       for (const [label, title, fn] of (barExtras ? barExtras(it) : [])) btn(label, title, fn);
       btn('🗑 Delete', 'Delete', () => remove(it.id), 'danger');
@@ -396,6 +399,14 @@ const CanvasItems = (() => {
         if (editing === it.id) return;           // let the caret move inside the label
         e.preventDefault();
         e.stopPropagation();
+        // double-tap a picture (touch screens don't always send dblclick) to view it full screen
+        if (it.k === 'img' && onView && lastTap.id === it.id && Date.now() - lastTap.t < 320) {
+          lastTap.t = 0;
+          e.preventDefault();
+          onView(it.file);
+          return;
+        }
+        lastTap = { id: it.id, t: Date.now() };
         const wasSelected = selected === it.id;
         selected = it.id;
         render();

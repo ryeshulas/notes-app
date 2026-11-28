@@ -2,6 +2,9 @@
 
 The version shows in the app under the folder menu. Each change gets a new number.
 
+## 0.34.0
+- **View pictures full screen:** long-press a picture (right-click on the laptop) → 🔍 View full screen, double-tap it, or tap it and use ⤢ View. In the viewer: pinch, double-tap or scroll to zoom, drag to look around, swipe left/right (or ‹ ›, arrow keys) for the note's other pictures, swipe down / Back / ✕ / Escape to close. ⤓ Save keeps a copy; Aa Text shows any text in the picture. Works for pictures in the drawing, in the typed text, scans and PDF pages.
+
 ## 0.33.0
 - Leaving a note that has nothing in it (no title, text, handwriting, pictures or files) — with ← , the phone's Back button/gesture, or Escape — asks: **Delete it**, **Save it**, or **Keep editing**.
 

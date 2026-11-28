@@ -301,7 +301,7 @@ const BodyEditor = (() => {
   }
 
   // ---------------------------------------------------------------- the editor
-  function create(root, { onChange, onSelectionStyle, onPick, fileURL, onTag, onNoteLink, onLinkQuery, checkedToBottom, onFile, placeholder = 'Type here…' } = {}) {
+  function create(root, { onChange, onSelectionStyle, onPick, fileURL, onTag, onNoteLink, onLinkQuery, checkedToBottom, onFile, onImageView, placeholder = 'Type here…' } = {}) {
     let blocks = [clean({ t: 'p', s: '' })];
     let lastIndex = 0;
     let lastSel = null;   // {a:{line,off}, f:{line,off}} — kept so toolbar controls work after focus moves
@@ -677,6 +677,11 @@ const BodyEditor = (() => {
       if (fileURL) fileURL(b.file).then((u) => { if (u) img.src = u; else fig.classList.add('missing'); });
       const tools = document.createElement('div');
       tools.className = 'img-tools';
+      const view = document.createElement('button');
+      view.textContent = '⤢ View';
+      view.title = 'View full screen';
+      view.addEventListener('click', (e) => { e.stopPropagation(); fig.classList.remove('show'); onImageView && onImageView(b.file); });
+      tools.append(view);
       for (const [z, label] of [['s', 'Small'], ['m', 'Medium'], ['l', 'Full width']]) {
         const btn = document.createElement('button');
         btn.textContent = label;
@@ -703,6 +708,7 @@ const BodyEditor = (() => {
         root.querySelectorAll('.body-img.show').forEach((x) => { if (x !== fig) x.classList.remove('show'); });
         fig.classList.toggle('show');
       });
+      img.addEventListener('dblclick', (e) => { e.stopPropagation(); fig.classList.remove('show'); onImageView && onImageView(b.file); });
       line.append(fig);
       return line;
     }

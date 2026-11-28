@@ -252,6 +252,17 @@
     </div>
   </div>
   <div id="remind-banner" class="remind-banner hidden"></div>
+  <div id="viewer" class="viewer hidden" role="dialog" aria-label="Picture">
+    <div id="viewer-stage" class="viewer-stage"><img id="viewer-img" alt="" draggable="false"></div>
+    <div class="viewer-bar">
+      <button id="viewer-close" title="Close (Back)" aria-label="Close">✕</button>
+      <span id="viewer-count" class="viewer-count"></span>
+      <button id="viewer-text" title="Text in this picture">Aa Text</button>
+      <button id="viewer-save" title="Save a copy">⤓ Save</button>
+    </div>
+    <button id="viewer-prev" class="viewer-nav prev" aria-label="Previous picture">‹</button>
+    <button id="viewer-next" class="viewer-nav next" aria-label="Next picture">›</button>
+  </div>
   <div id="empty-pop" class="convert-pop empty-pop hidden" role="dialog" aria-label="Empty note">
     <div class="convert-head">This note is empty</div>
     <div class="convert-status">Do you want to save it or delete it?</div>

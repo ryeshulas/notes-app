@@ -1308,6 +1308,7 @@ const canvasItems = CanvasItems.create($('#ink-items'), {
   },
   fileURL: (id) => files.url(id),
   barHost: $('#item-bar'),
+  onView: (file) => openViewer(file),
   barExtras: (it) => [
     ...(it.k === 'img' ? [['Aa Text', 'Show the text in this picture', () => showPictureText(it.file)]] : []),
     ['⧉ Copy', 'Copy (Ctrl+C)', () => copyDrawing(false)], ['✂ Cut', 'Cut (Ctrl+X)', () => copyDrawing(true)]],
@@ -1615,6 +1616,12 @@ $('#page').addEventListener('contextmenu', (e) => {
   const pt = ink.point(e);
   const b = ink.selBox;
   const inSel = state.mode === 'write' && ink.sel.length && b && pt[0] >= b[0] && pt[0] <= b[2] && pt[1] >= b[1] && pt[1] <= b[3];
+  // Long-press / right-click on a picture in the typed text
+  const bodyImg = e.target.closest?.('#note-body .body-img');
+  if (bodyImg) {
+    const file = body.blocks()[[...$('#note-body').children].indexOf(bodyImg.closest('.line'))]?.file;
+    if (file) { e.preventDefault(); showMenu(e.clientX, e.clientY, [['🔍 View full screen', () => openViewer(file)], ['Aa Text in picture', () => showPictureText(file)]]); return; }
+  }
   const item = !inSel && itemAt(e.clientX, e.clientY, true);
   const clip = inkClip.get();
   let entries = [];
@@ -1633,6 +1640,7 @@ $('#page').addEventListener('contextmenu', (e) => {
       ['🗑 Delete', () => { ink.pushUndo(true); canvasItems.remove(id); }, 'danger'],
     ];
     if (item.classList.contains('item-img')) entries.unshift(['Aa Text in picture', () => showPictureText(canvasItems.items().find((x) => x.id === id)?.file)]);
+    if (item.classList.contains('item-img')) entries.unshift(['🔍 View full screen', () => openViewer(canvasItems.items().find((x) => x.id === id)?.file)]);
     if (item.classList.contains('locked')) entries.unshift(['🔓 Unlock (allow moving)', () => { pick(); [...$('#item-bar').querySelectorAll('button')].find((b) => b.textContent.includes('Unlock'))?.click(); }]);
   } else if (clip && (state.mode === 'write' || !e.target.closest('#note-body .txt'))) {
     entries = [['📋 Paste here', () => pasteDrawing([pt[0], pt[1]])]];
@@ -1922,6 +1930,7 @@ const body = BodyEditor.create($('#note-body'), {
   onLinkQuery: (q, rect) => showLinkSuggestions(q, rect),
   checkedToBottom: () => localStorage.getItem('checkedToBottom') !== '0',
   onFile: (b, action) => openAttachment(b, action === 'save'),
+  onImageView: (file) => openViewer(file),
 });
 
 // ---- #tags ----
@@ -2647,6 +2656,143 @@ async function importDocuments(list) {
 }
 $('#import-doc-btn').addEventListener('click', () => chooseFiles(DOC_ACCEPT, true, importDocuments));
 
+// ---- full-screen picture viewer: pinch / double-tap / scroll-wheel to zoom, drag to move,
+// swipe (or ‹ ›) for the other pictures in the note, swipe down or Back to close ----
+const viewer = { list: [], i: 0, s: 1, x: 0, y: 0, pointers: new Map(), start: null, lastTap: 0 };
+function notePictures() {
+  const d = editor.collect();
+  const fromText = (d.blocks || []).filter((b) => b.t === 'img' && b.file).map((b) => b.file);
+  const fromPage = (d.ink?.items || []).filter((it) => it.k === 'img' && it.file).sort((a, b) => a.y - b.y || a.x - b.x).map((it) => it.file);
+  return [...new Set([...fromText, ...fromPage])];
+}
+async function openViewer(fileId) {
+  if (!fileId) return;
+  viewer.list = state.openId ? notePictures() : [fileId];
+  if (!viewer.list.includes(fileId)) viewer.list = [fileId];
+  viewer.i = viewer.list.indexOf(fileId);
+  $('#viewer').classList.remove('hidden');
+  document.body.classList.add('viewing');
+  history.pushState({ ...(history.state || {}), viewer: 1 }, '');
+  await showViewerPicture();
+}
+async function showViewerPicture() {
+  const id = viewer.list[viewer.i];
+  const img = $('#viewer-img');
+  img.removeAttribute('src');
+  setViewerTransform(1, 0, 0);
+  const url = await files.url(id);
+  if (url) img.src = url;
+  const n = viewer.list.length;
+  $('#viewer-count').textContent = n > 1 ? `${viewer.i + 1} of ${n}` : '';
+  $('#viewer-prev').classList.toggle('hidden', viewer.i === 0);
+  $('#viewer-next').classList.toggle('hidden', viewer.i >= n - 1);
+  $('#viewer-text').classList.toggle('hidden', !imgText(id) && !android?.ocr);
+}
+function setViewerTransform(s, x, y) {
+  const img = $('#viewer-img');
+  // keep the zoomed picture covering the screen (it can't be dragged off into empty space)
+  if (s <= 1) { s = 1; x = 0; y = 0; }
+  else {
+    const w = img.offsetWidth, h = img.offsetHeight, W = innerWidth, H = innerHeight;
+    const mx = Math.max(0, (w * s - W) / 2) + 30, my = Math.max(0, (h * s - H) / 2) + 30;
+    x = Math.max(-mx, Math.min(x, mx));
+    y = Math.max(-my, Math.min(y, my));
+  }
+  Object.assign(viewer, { s, x, y });
+  img.style.transformOrigin = 'center center';
+  img.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
+  $('#viewer').classList.toggle('zoomed', s > 1);
+}
+function zoomAt(newS, cx, cy) {
+  const img = $('#viewer-img');
+  const r = img.getBoundingClientRect();
+  const ox = r.left + r.width / 2, oy = r.top + r.height / 2;   // current centre of the picture on screen
+  newS = Math.max(1, Math.min(newS, 8));
+  const f = newS / viewer.s;
+  setViewerTransform(newS, viewer.x + (cx - ox) * (1 - f), viewer.y + (cy - oy) * (1 - f));
+}
+function stepViewer(d) {
+  const j = viewer.i + d;
+  if (j < 0 || j >= viewer.list.length) return;
+  viewer.i = j;
+  showViewerPicture();
+}
+function closeViewer(fromPopstate = false) {
+  if ($('#viewer').classList.contains('hidden')) return;
+  $('#viewer').classList.add('hidden');
+  document.body.classList.remove('viewing');
+  if (!fromPopstate && history.state?.viewer) { viewer.popping = true; history.back(); }
+}
+window.addEventListener('popstate', () => { if (!history.state?.viewer) closeViewer(true); });
+$('#viewer-close').addEventListener('click', () => closeViewer());
+$('#viewer-prev').addEventListener('click', () => stepViewer(-1));
+$('#viewer-next').addEventListener('click', () => stepViewer(1));
+$('#viewer-text').addEventListener('click', () => showPictureText(viewer.list[viewer.i]));
+$('#viewer-save').addEventListener('click', async () => {
+  const id = viewer.list[viewer.i];
+  const url = await files.url(id);
+  if (!url) return;
+  const blob = await (await fetch(url)).blob();
+  const ext = (blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+  const name = `picture-${new Date().toISOString().slice(0, 10)}.${ext}`;
+  if (android) { android.saveFile(name, blob.type || 'image/jpeg', await blobToBase64(blob)); return; }
+  const a = document.createElement('a');
+  a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+});
+const stage = $('#viewer-stage');
+stage.addEventListener('pointerdown', (e) => {
+  stage.setPointerCapture(e.pointerId);
+  viewer.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  const pts = [...viewer.pointers.values()];
+  if (pts.length === 1) viewer.start = { x: e.clientX, y: e.clientY, vx: viewer.x, vy: viewer.y, t: Date.now() };
+  if (pts.length === 2) {
+    const [a, b] = pts;
+    viewer.start = { pinch: Math.hypot(a.x - b.x, a.y - b.y), s: viewer.s, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
+  }
+});
+stage.addEventListener('pointermove', (e) => {
+  if (!viewer.pointers.has(e.pointerId) || !viewer.start) return;
+  viewer.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  const pts = [...viewer.pointers.values()];
+  if (pts.length === 2 && viewer.start.pinch) {
+    const [a, b] = pts;
+    zoomAt(viewer.start.s * (Math.hypot(a.x - b.x, a.y - b.y) / viewer.start.pinch), (a.x + b.x) / 2, (a.y + b.y) / 2);
+  } else if (pts.length === 1 && !viewer.start.pinch) {
+    const dx = e.clientX - viewer.start.x, dy = e.clientY - viewer.start.y;
+    if (viewer.s > 1) setViewerTransform(viewer.s, viewer.start.vx + dx, viewer.start.vy + dy);
+    else $('#viewer-img').style.transform = `translate(${Math.abs(dx) > Math.abs(dy) ? dx : 0}px, ${Math.abs(dy) > Math.abs(dx) && dy > 0 ? dy : 0}px)`;
+  }
+});
+function viewerUp(e) {
+  if (!viewer.pointers.has(e.pointerId)) return;
+  viewer.pointers.delete(e.pointerId);
+  const st = viewer.start;
+  if (viewer.pointers.size) { const p = [...viewer.pointers.values()][0]; viewer.start = { x: p.x, y: p.y, vx: viewer.x, vy: viewer.y, t: Date.now() }; return; }
+  viewer.start = null;
+  if (!st || st.pinch) return;
+  const dx = e.clientX - st.x, dy = e.clientY - st.y;
+  const moved = Math.hypot(dx, dy) > 10;
+  if (!moved) {      // tap: a quick second tap zooms in (or back out)
+    const now = Date.now();
+    if (now - viewer.lastTap < 300) { viewer.lastTap = 0; if (viewer.s > 1) setViewerTransform(1, 0, 0); else zoomAt(2.5, e.clientX, e.clientY); }
+    else viewer.lastTap = now;
+    return;
+  }
+  if (viewer.s > 1) return;
+  if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 60) stepViewer(dx < 0 ? 1 : -1);
+  else if (dy > 110) { closeViewer(); return; }
+  setViewerTransform(1, 0, 0);
+}
+stage.addEventListener('pointerup', viewerUp);
+stage.addEventListener('pointercancel', viewerUp);
+stage.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(viewer.s * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX, e.clientY); }, { passive: false });
+document.addEventListener('keydown', (e) => {
+  if ($('#viewer').classList.contains('hidden')) return;
+  if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeViewer(); }
+  else if (e.key === 'ArrowRight') stepViewer(1);
+  else if (e.key === 'ArrowLeft') stepViewer(-1);
+}, true);
+
 // Setting: move checked items to the bottom of their checklist.
 $('#checked-bottom').checked = localStorage.getItem('checkedToBottom') !== '0';
 $('#checked-bottom').addEventListener('change', (e) => localStorage.setItem('checkedToBottom', e.target.checked ? '1' : '0'));
@@ -2877,7 +3023,11 @@ $('#note-popout').addEventListener('click', async () => {
 });
 
 $('#back').addEventListener('click', () => leaveNote(false));
-window.addEventListener('popstate', () => { if (state.openId && !history.state?.note) leaveNote(true); });
+window.addEventListener('popstate', () => {
+  // Back while the picture viewer is open (or the viewer closing itself) only closes the viewer.
+  if (document.body.classList.contains('viewing') || viewer.popping) { viewer.popping = false; return; }
+  if (state.openId && !history.state?.note) leaveNote(true);
+});
 
 // Leaving a note with nothing in it (no title, text, handwriting, pictures or files) asks whether to
 // save or delete it.
@@ -3344,6 +3494,8 @@ async function openShared() {
 // Android back button: close whatever is open, one step at a time.
 window.androidBack = () => {
   const open = (sel) => { const el = $(sel); return el && !el.classList.contains('hidden'); };
+  if (open('#pictext-pop')) { $('#pictext-pop').classList.add('hidden'); return true; }
+  if (open('#viewer')) { closeViewer(); return true; }
   if (open('#empty-pop')) { answerEmpty('edit'); return true; }
   if (open('#convert-pop')) { closeConvert(); return true; }
   if (open('#remind-pop')) { $('#remind-pop').classList.add('hidden'); return true; }
