@@ -175,6 +175,7 @@ const files = {
       });
       if (res.status === 401) throw Object.assign(new Error('Not signed in'), { status: 401 });
       if (res.ok) await idb.put('files', { ...f, pending: false });
+      else if (res.status === 413 || res.status === 415) await idb.put('files', { ...f, pending: false, failed: res.status });
     }
   },
 };
@@ -1851,6 +1852,7 @@ const body = BodyEditor.create($('#note-body'), {
   onNoteLink: (title) => openLinkedNote(title),
   onLinkQuery: (q, rect) => showLinkSuggestions(q, rect),
   checkedToBottom: () => localStorage.getItem('checkedToBottom') !== '0',
+  onFile: (b, action) => openAttachment(b, action === 'save'),
 });
 
 // ---- #tags ----
@@ -2134,7 +2136,8 @@ function newFromTemplate(id) {
 }
 $('#templates-btn').addEventListener('click', (e) => {
   const r = e.currentTarget.getBoundingClientRect();
-  showMenu(r.left, r.bottom + 4, TEMPLATES.map((t) => [t.label, () => newFromTemplate(t.id)]));
+  showMenu(r.left, r.bottom + 4, [...TEMPLATES.map((t) => [t.label, () => newFromTemplate(t.id)]),
+    ['📥 Import a document (Word, text, PDF)', () => chooseFiles(DOC_ACCEPT, true, importDocuments)]]);
 });
 // Paper: dotted (default) or ruled lines that match the typed lines.
 function applyPaper(bg) {
@@ -2346,6 +2349,234 @@ $('#voice-btn').addEventListener('pointerdown', (e) => e.preventDefault());
 $('#voice-btn').addEventListener('click', startRecording);
 $('#rec-stop').addEventListener('click', () => rec.mr?.stop());
 $('#rec-cancel').addEventListener('click', () => { rec.cancelled = true; rec.mr?.stop(); });
+
+// ---- attached files ----
+const MAX_ATTACH = 50 * 1024 * 1024;
+// Types that are safe to open in a browser tab; everything else is saved/downloaded.
+const VIEWABLE = /^(application\/pdf|image\/(png|jpeg|gif|webp)|audio\/|video\/|text\/plain$)/;
+async function attachFiles(list) {
+  const picked = [...list];
+  const tooBig = picked.filter((f) => f.size > MAX_ATTACH);
+  if (tooBig.length) alert(`These are over 50 MB and weren't attached:\n${tooBig.map((f) => f.name).join('\n')}`);
+  const blocks = [];
+  for (const f of picked.filter((x) => x.size <= MAX_ATTACH)) {
+    const id = uuid();
+    const type = f.type || 'application/octet-stream';
+    await files.put(id, new Blob([f], { type }));
+    blocks.push({ t: 'file', file: id, name: f.name || 'file', size: f.size, type });
+  }
+  if (!blocks.length) return;
+  setMode('type');
+  body.insertObject(blocks);
+  editor.queueSave(0);
+}
+function chooseFiles(accept, multiple, then) {
+  const input = document.createElement('input');
+  input.type = 'file';
+  if (accept) input.accept = accept;
+  input.multiple = multiple;
+  input.onchange = () => { if (input.files.length) then(input.files); };
+  input.click();
+}
+$('#attach-btn').addEventListener('pointerdown', (e) => e.preventDefault());
+$('#attach-btn').addEventListener('click', () => chooseFiles('', true, attachFiles));
+async function openAttachment(b, save) {
+  const url = await files.url(b.file);
+  if (!url) { alert('That file hasn\'t downloaded to this device yet. Try again when you\'re online.'); return; }
+  const blob = new Blob([await (await fetch(url)).blob()], { type: b.type || 'application/octet-stream' });
+  if (android) {
+    const b64 = await blobToBase64(blob);
+    if (!save && android.openFile) android.openFile(b.name, blob.type, b64);
+    else android.saveFile(b.name, blob.type, b64);
+    return;
+  }
+  const u = URL.createObjectURL(blob);
+  if (!save && VIEWABLE.test(blob.type)) window.open(u, '_blank', 'noopener');
+  else {
+    const a = document.createElement('a');
+    a.href = u; a.download = b.name; document.body.append(a); a.click(); a.remove();
+  }
+  setTimeout(() => URL.revokeObjectURL(u), 60000);
+}
+
+// ---- import a document (Word, text, PDF) as a new note ----
+const DOC_ACCEPT = '.docx,.txt,.md,.text,.pdf,application/pdf,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    if (document.querySelector(`script[src="${src}"]`)) { resolve(); return; }
+    const s = document.createElement('script');
+    s.src = src; s.onload = resolve; s.onerror = () => reject(new Error(`couldn't load ${src}`));
+    document.head.append(s);
+  });
+}
+function runsFromNode(node, style = {}, out = []) {
+  for (const c of node.childNodes) {
+    if (c.nodeType === 3) {
+      const s = c.data.replace(/\s+/g, ' ');
+      if (s) out.push({ s, ...style });
+    } else if (c.nodeType === 1) {
+      const tag = c.tagName.toLowerCase();
+      if (['ul', 'ol', 'table', 'img'].includes(tag)) continue;
+      if (tag === 'br') { out.push({ s: '\n' }); continue; }
+      const st = { ...style };
+      if (tag === 'strong' || tag === 'b') st.b = 1;
+      if (tag === 'em' || tag === 'i') st.i = 1;
+      if (tag === 'u') st.u = 1;
+      if (tag === 's' || tag === 'del' || tag === 'strike') st.x = 1;
+      runsFromNode(c, st, out);
+      if (tag === 'a' && /^https?:/.test(c.getAttribute('href') || '') && !c.textContent.includes(c.getAttribute('href'))) out.push({ s: ` (${c.getAttribute('href')})` });
+    }
+  }
+  return out;
+}
+// Lines of runs -> paragraph blocks (a <br> starts a new line).
+function paraBlocks(runs, t = 'p', i = 0, extra = {}) {
+  const lines = [[]];
+  for (const r of runs) {
+    if (r.s === '\n') { lines.push([]); continue; }
+    lines[lines.length - 1].push(r);
+  }
+  return lines.map((rs) => {
+    if (rs.length) { rs[0] = { ...rs[0], s: rs[0].s.replace(/^\s+/, '') }; const z = rs.length - 1; rs[z] = { ...rs[z], s: rs[z].s.replace(/\s+$/, '') }; }
+    const kept = rs.filter((r) => r.s);
+    return { t, i, s: kept.map((r) => r.s).join(''), r: kept, ...extra };
+  });
+}
+async function dataUrlToFileId(src) {
+  const blob = await (await fetch(src)).blob();
+  const { blob: b, w } = await prepareImage(blob);
+  const id = uuid();
+  await files.put(id, b);
+  return { id, z: w < 260 ? 's' : w < 600 ? 'm' : 'l' };   // keep small pictures small
+}
+async function htmlToBlocks(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const out = [];
+  async function images(el) {
+    for (const img of el.querySelectorAll('img')) {
+      const src = img.getAttribute('src') || '';
+      if (src.startsWith('data:image/')) { try { const { id, z } = await dataUrlToFileId(src); out.push({ t: 'img', file: id, z }); } catch { /* skip */ } }
+    }
+  }
+  async function list(el, depth) {
+    const t = el.tagName.toLowerCase() === 'ol' ? 'ol' : 'ul';
+    for (const li of el.children) {
+      if (li.tagName.toLowerCase() !== 'li') continue;
+      out.push(...paraBlocks(runsFromNode(li), t, Math.min(depth, 4)).slice(0, 1));
+      for (const sub of li.querySelectorAll(':scope > ul, :scope > ol')) await list(sub, depth + 1);
+      await images(li);
+    }
+  }
+  for (const el of doc.body.children) {
+    const tag = el.tagName.toLowerCase();
+    if (tag === 'ul' || tag === 'ol') { await list(el, 0); continue; }
+    if (tag === 'table') {
+      const rows = [...el.querySelectorAll('tr')].map((tr) => [...tr.children].map((td) => td.textContent.replace(/\s+/g, ' ').trim()));
+      if (rows.length) {
+        const n = Math.min(8, Math.max(...rows.map((r) => r.length)));
+        const pad = (r) => Array.from({ length: n }, (_, k) => r[k] || '');
+        out.push({ t: 'table', cols: pad(rows[0]), rows: rows.length > 1 ? rows.slice(1).map(pad) : [pad([])] });
+      }
+      continue;
+    }
+    const runs = runsFromNode(el, /^h[1-6]$/.test(tag) ? { b: 1 } : {});
+    if (runs.length) out.push(...paraBlocks(runs));
+    else if (!el.querySelector('img')) out.push({ t: 'p', s: '' });
+    await images(el);
+  }
+  // no more than one blank line in a row
+  return out.filter((b, k) => !(b.t === 'p' && !b.s && k && out[k - 1].t === 'p' && !out[k - 1].s));
+}
+async function pdfToBlocks(file, busy) {
+  const pdfjs = await import('/vendor/pdfjs/pdf.min.mjs');
+  pdfjs.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.min.mjs';
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const paras = [];
+  let chars = 0;
+  for (let p = 1; p <= Math.min(doc.numPages, 300); p++) {
+    busy(`Reading page ${p} of ${doc.numPages}…`);
+    const page = await doc.getPage(p);
+    const tc = await page.getTextContent();
+    // Group the text pieces into lines, then lines into paragraphs by the gaps between them.
+    const lines = [];
+    let cur = null;
+    for (const it of tc.items) {
+      if (!('str' in it)) continue;
+      const y = it.transform[5], h = Math.abs(it.transform[3]) || it.height || 10;
+      if (!cur || Math.abs(cur.y - y) > h * 0.5) { cur = { y, h, s: '' }; lines.push(cur); }
+      cur.s += it.str;
+      if (it.hasEOL) cur = null;
+    }
+    let prev = null, para = '';
+    const flush = () => { if (para.trim()) { paras.push(para.trim()); chars += para.length; } para = ''; };
+    for (const ln of lines) {
+      const s = ln.s.replace(/\s+/g, ' ').trim();
+      if (!s) { flush(); prev = ln; continue; }
+      const gap = prev ? prev.y - ln.y : 0;
+      const bullet = /^([•●▪◦\-–*]|\d+[.)])\s/.test(s);
+      if (prev && (gap > ln.h * 1.75 || gap < 0 || bullet)) flush();
+      para = para ? (para.endsWith('-') ? para.slice(0, -1) + s : `${para} ${s}`) : s;
+      prev = ln;
+    }
+    flush();
+    paras.push('');
+  }
+  while (paras.length && paras[paras.length - 1] === '') paras.pop();
+  return { blocks: BodyEditor.blocksFromText(paras.join('\n').replace(/\n{3,}/g, '\n\n')), chars, pages: doc.numPages };
+}
+async function importDocuments(list) {
+  const busyEl = $('#busy');
+  const busy = (msg) => { busyEl.textContent = msg; busyEl.classList.remove('hidden'); };
+  const folder = state.records.get(keyOf('folder', state.view)) ? state.view : null;
+  let lastId = null;
+  try {
+    for (const f of [...list]) {
+      const name = f.name || 'Document';
+      const title = name.replace(/\.[^.]+$/, '');
+      const ext = (name.match(/\.([^.]+)$/)?.[1] || '').toLowerCase();
+      busy(`Importing ${name}…`);
+      let blocks = [], attachOriginal = false, scanned = false;
+      if (ext === 'docx' || /wordprocessingml/.test(f.type)) {
+        await loadScript('/vendor/mammoth/mammoth.browser.min.js');
+        const res = await window.mammoth.convertToHtml({ arrayBuffer: await f.arrayBuffer() }, {
+          convertImage: window.mammoth.images.imgElement((img) => img.read('base64').then((b64) => ({ src: `data:${img.contentType};base64,${b64}` }))),
+        });
+        blocks = await htmlToBlocks(res.value);
+        attachOriginal = true;
+      } else if (ext === 'pdf' || f.type === 'application/pdf') {
+        const r = await pdfToBlocks(f, busy);
+        blocks = r.blocks;
+        attachOriginal = true;
+        scanned = r.chars < r.pages * 40;     // hardly any text: a scan, so use the page pictures instead
+      } else if (ext === 'doc') {
+        alert(`"${name}" is an old Word format (.doc). Open it in Word and save it as .docx, then import that.`);
+        continue;
+      } else {
+        const text = (await f.text()).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+        blocks = BodyEditor.blocksFromText(text);
+      }
+      // A new note with the document's content (and the original file attached at the end).
+      newNote('text');
+      lastId = state.openId;
+      $('#note-title').value = title.slice(0, 200);
+      if (folder) $('#note-folder').value = folder;
+      if (attachOriginal && f.size <= MAX_ATTACH) {
+        const id = uuid();
+        await files.put(id, new Blob([f], { type: f.type || 'application/octet-stream' }));
+        blocks.push({ t: 'p', s: '' }, { t: 'file', file: id, name, size: f.size, type: f.type || 'application/octet-stream' });
+      }
+      body.load((scanned ? blocks.filter((b) => b.t === 'file') : blocks).map((b) => ({ s: '', ...b })));
+      await editor.queueSave(0);
+      if (scanned) { busy('This PDF is scanned pages; adding them as pictures…'); await importPdf(f); }
+    }
+    if (lastId) toast('Imported');
+  } catch (err) {
+    alert(`Couldn't import that document: ${err.message || err}`);
+  } finally {
+    busyEl.classList.add('hidden');
+  }
+}
+$('#import-doc-btn').addEventListener('click', () => chooseFiles(DOC_ACCEPT, true, importDocuments));
 
 // Setting: move checked items to the bottom of their checklist.
 $('#checked-bottom').checked = localStorage.getItem('checkedToBottom') !== '0';
@@ -2970,11 +3201,20 @@ async function openShared() {
   let s = null;
   try { s = JSON.parse(android.takeShared() || 'null'); } catch { /* ignore */ }
   if (!s) return;
+  // A shared document (Word, text file) becomes a note; a shared PDF can be either.
+  if (s.doc) { await importDocuments([base64ToFile(s.doc, s.docName || 'document', s.docType || '')]); return; }
+  if (s.pdf) {
+    const f = base64ToFile(s.pdf, s.pdfName || 'shared.pdf', 'application/pdf');
+    showMenu(innerWidth / 2 - 130, innerHeight / 3, [
+      ['📄 Make a note from the PDF\'s text', () => importDocuments([f])],
+      ['✍️ Write on the PDF pages', () => { newNote('text'); importPdf(f); }],
+    ]);
+    return;
+  }
   newNote('text');
   if (s.title) { $('#note-title').value = s.title.slice(0, 200); }
   if (s.text) body.appendText(s.text);
   editor.queueSave(0);
-  if (s.pdf) { await importPdf(base64ToFile(s.pdf, s.pdfName || 'shared.pdf', 'application/pdf')); return; }
   if (s.images?.length) {
     setMode('write');
     await new Promise((r) => setTimeout(r, 100));

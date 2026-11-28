@@ -609,3 +609,15 @@ html.dark #list-pop { background: #2c2b27; border-color: rgba(255,255,255,.12); 
   .format-tools select { max-width: 122px; }
   .format-tools .fmt { min-width: 40px; padding: 6px 7px; }
 }
+
+/* attached files */
+.body-file { display: flex; align-items: center; gap: 8px; padding: 6px 8px; margin: 4px 0; border-radius: 10px; background: rgba(0,0,0,.05); border: 1px solid rgba(0,0,0,.08); flex: 1; min-width: 0; }
+html.dark .body-file { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.1); }
+.note-body .line.t-file > .body-file { flex: 1; }
+.file-icon { font-size: 1.5em; line-height: 1; }
+.file-info { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; background: none; border: 0; padding: 2px 0; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.file-name { font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1a5fd0; }
+html.dark .file-name { color: #8cb8ff; }
+.file-size { font-size: .8em; color: var(--muted); }
+.file-btn { background: none; border: 0; font-size: 1.1em; padding: 6px; border-radius: 8px; color: inherit; }
+.file-btn:hover { background: rgba(0,0,0,.07); }

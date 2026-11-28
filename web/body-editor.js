@@ -5,9 +5,9 @@
 'use strict';
 
 const BodyEditor = (() => {
-  const TYPES = ['p', 'ul', 'ol', 'todo', 'img', 'audio', 'table'];
+  const TYPES = ['p', 'ul', 'ol', 'todo', 'img', 'audio', 'table', 'file'];
   // Lines that are objects (picture, voice memo, table) rather than editable text.
-  const OBJ = new Set(['img', 'audio', 'table']);
+  const OBJ = new Set(['img', 'audio', 'table', 'file']);
   const isObj = (b) => !!b && OBJ.has(b.t);
   const fmtDur = (sec) => { sec = Math.round(sec || 0); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; };
   const IMG_SIZES = { s: 33, m: 66, l: 100 };
@@ -117,6 +117,7 @@ const BodyEditor = (() => {
       const pad = '  '.repeat(b.i || 0);
       if (b.t === 'img') return '[image]';
       if (b.t === 'audio') return `[voice memo ${fmtDur(b.dur)}]`;
+      if (b.t === 'file') return `[📎 ${b.name}]`;
       if (b.t === 'table') return [b.cols, ...b.rows].map((r) => r.join(' | ')).join('\n');
       return b.t === 'p' ? pad + b.s : `${pad}${lab[k]} ${b.s}`;
     }).join('\n').replace(/\s+$/, '');
@@ -149,6 +150,11 @@ const BodyEditor = (() => {
     if (out.t === 'audio') {
       if (typeof b.file !== 'string' || !b.file) return { t: 'p', s: '', d: false, i: 0, r: null };
       Object.assign(out, { s: '', r: null, i: 0, file: b.file, dur: Number(b.dur) || 0 });
+    }
+    if (out.t === 'file') {
+      if (typeof b.file !== 'string' || !b.file) return { t: 'p', s: '', d: false, i: 0, r: null };
+      Object.assign(out, { s: '', r: null, i: 0, file: b.file, name: String(b.name || 'file').slice(0, 200),
+        size: Number(b.size) || 0, type: typeof b.type === 'string' ? b.type.slice(0, 120) : 'application/octet-stream' });
     }
     if (out.t === 'table') {
       const cols = Array.isArray(b.cols) && b.cols.length ? b.cols.slice(0, 8).map((c) => String(c ?? '')) : ['', ''];
@@ -295,7 +301,7 @@ const BodyEditor = (() => {
   }
 
   // ---------------------------------------------------------------- the editor
-  function create(root, { onChange, onSelectionStyle, onPick, fileURL, onTag, onNoteLink, onLinkQuery, checkedToBottom, placeholder = 'Type here…' } = {}) {
+  function create(root, { onChange, onSelectionStyle, onPick, fileURL, onTag, onNoteLink, onLinkQuery, checkedToBottom, onFile, placeholder = 'Type here…' } = {}) {
     let blocks = [clean({ t: 'p', s: '' })];
     let lastIndex = 0;
     let lastSel = null;   // {a:{line,off}, f:{line,off}} — kept so toolbar controls work after focus moves
@@ -340,6 +346,7 @@ const BodyEditor = (() => {
         if (b.t === 'img') { root.append(renderImage(b, i)); return; }
         if (b.t === 'audio') { root.append(renderAudio(b, i)); return; }
         if (b.t === 'table') { root.append(renderTable(b, i)); return; }
+        if (b.t === 'file') { root.append(renderFile(b, i)); return; }
         const line = document.createElement('div');
         line.className = `line t-${b.t}${b.t === 'todo' && b.d ? ' done' : ''}`;
         line.style.paddingLeft = `${(b.i || 0) * 1.6}em`;
@@ -411,6 +418,61 @@ const BodyEditor = (() => {
       del.textContent = '🗑';
       del.addEventListener('click', (e) => { e.stopPropagation(); if (confirm('Delete this voice memo?')) removeObject(i); });
       box.append(label, audio, del);
+      line.append(box);
+      return line;
+    }
+
+    // ---- attached file ----
+    function fileIcon(b) {
+      const n = (b.name || '').toLowerCase(), t = b.type || '';
+      if (t === 'application/pdf' || n.endsWith('.pdf')) return '📕';
+      if (/word|\.docx?$|\.odt$|\.rtf$/.test(t + n)) return '📝';
+      if (/sheet|excel|\.xlsx?$|\.csv$|\.ods$/.test(t + n)) return '📊';
+      if (/presentation|powerpoint|\.pptx?$/.test(t + n)) return '📽';
+      if (/zip|compressed|\.7z$|\.rar$|\.tar|\.gz$/.test(t + n)) return '🗜';
+      if (t.startsWith('image/')) return '🖼';
+      if (t.startsWith('audio/')) return '🎵';
+      if (t.startsWith('video/')) return '🎬';
+      if (t.startsWith('text/')) return '📄';
+      return '📎';
+    }
+    function fmtSize(n) {
+      if (!n) return '';
+      if (n < 1024) return `${n} B`;
+      if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+      return `${(n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0)} MB`;
+    }
+    function renderFile(b, i) {
+      const line = document.createElement('div');
+      line.className = 'line t-file';
+      line.contentEditable = 'false';
+      const box = document.createElement('div');
+      box.className = 'body-file';
+      const icon = document.createElement('span');
+      icon.className = 'file-icon';
+      icon.textContent = fileIcon(b);
+      const info = document.createElement('button');
+      info.className = 'file-info';
+      info.title = 'Open';
+      const name = document.createElement('span');
+      name.className = 'file-name';
+      name.textContent = b.name;
+      const size = document.createElement('span');
+      size.className = 'file-size';
+      size.textContent = fmtSize(b.size);
+      info.append(name, size);
+      info.addEventListener('click', () => onFile && onFile(b, 'open'));
+      const save = document.createElement('button');
+      save.className = 'file-btn';
+      save.title = 'Save a copy';
+      save.textContent = '⤓';
+      save.addEventListener('click', () => onFile && onFile(b, 'save'));
+      const del = document.createElement('button');
+      del.className = 'file-btn';
+      del.title = 'Remove this file from the note';
+      del.textContent = '🗑';
+      del.addEventListener('click', () => { if (confirm(`Remove "${b.name}" from this note?`)) removeObject(i); });
+      box.append(icon, info, save, del);
       line.append(box);
       return line;
     }
@@ -951,7 +1013,7 @@ const BodyEditor = (() => {
     function pickedText() {
       if (!picked) return '';
       readAll();
-      return textFromBlocks(blocks.slice(picked[0], picked[1] + 1).filter((b) => b.t !== 'img' && b.t !== 'audio'));
+      return textFromBlocks(blocks.slice(picked[0], picked[1] + 1).filter((b) => !['img', 'audio', 'file'].includes(b.t)));
     }
     // Remove the picked lines; with keepLine an empty line is left in their place. Returns that line's index.
     function deletePicked(keepLine) {
@@ -1159,10 +1221,11 @@ const BodyEditor = (() => {
       // Insert a voice memo, table, etc. after the line being edited, with a text line after it.
       insertObject(obj) {
         readAll();
+        const list = (Array.isArray(obj) ? obj : [obj]).map(clean);
         const i = Math.min(lastIndex, blocks.length - 1);
         const at = blocks.length === 1 && blocks[0].t === 'p' && !blocks[0].s ? 0 : i + 1;
-        blocks.splice(at, 0, clean(obj));
-        const next = at + 1;
+        blocks.splice(at, 0, ...list);
+        const next = at + list.length;
         if (!blocks[next] || isObj(blocks[next])) blocks.splice(next, 0, clean({ t: 'p', s: '' }));
         structural(next, 0);
       },

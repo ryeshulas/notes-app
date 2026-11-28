@@ -31,7 +31,7 @@ if (!PASSWORD || PASSWORD.length < 8) {
 fs.mkdirSync(DATA_DIR, { recursive: true });
 const FILES_DIR = path.join(DATA_DIR, 'files');
 fs.mkdirSync(FILES_DIR, { recursive: true });
-const MAX_FILE = 20 * 1024 * 1024;
+const MAX_FILE = 50 * 1024 * 1024;   // pictures, voice memos and attached files
 const FILE_ID = /^[A-Za-z0-9-]{8,64}$/;
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 const AUDIO_TYPES = new Set(['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'audio/aac', 'audio/wav', 'audio/x-m4a']);
@@ -306,7 +306,7 @@ function referencedFiles(records) {
   for (const r of records) {
     const d = typeof r.data === 'string' ? (() => { try { return JSON.parse(r.data); } catch { return {}; } })() : r.data;
     for (const it of d?.ink?.items || []) if (it.k === 'img' && it.file) ids.add(it.file);
-    for (const b of d?.blocks || []) if ((b.t === 'img' || b.t === 'audio') && b.file) ids.add(b.file);
+    for (const b of d?.blocks || []) if ((b.t === 'img' || b.t === 'audio' || b.t === 'file') && b.file) ids.add(b.file);
   }
   return ids;
 }
@@ -382,8 +382,10 @@ function readBody(req, limit) {
 }
 
 async function handlePutFile(req, res, id) {
-  const type = String(req.headers['content-type'] || '').split(';')[0].trim();
-  if (!IMAGE_TYPES.has(type) && !AUDIO_TYPES.has(type)) return send(res, 415, { error: 'Only pictures and voice recordings are supported' });
+  // Any kind of file can be attached to a note; anything that isn't a picture or recording is only ever
+  // served as a download (see handleGetFile), never shown inside the app.
+  let type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  if (!/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(type)) type = 'application/octet-stream';
   if (q.getFile.get(id)) { req.resume(); return send(res, 200, { ok: true, existed: true }); }
   const buf = await readBody(req, MAX_FILE);
   const tmp = path.join(FILES_DIR, `${id}.tmp`);
@@ -396,11 +398,13 @@ async function handlePutFile(req, res, id) {
 function handleGetFile(req, res, id) {
   const row = q.getFile.get(id);
   if (!row) return send(res, 404, { error: 'Not found' });
+  const inline = IMAGE_TYPES.has(row.type) || AUDIO_TYPES.has(row.type);
   res.writeHead(200, {
-    'Content-Type': row.type,
+    'Content-Type': inline ? row.type : 'application/octet-stream',
     'Content-Length': row.size,
     'Cache-Control': 'private, max-age=31536000, immutable',
     'X-Content-Type-Options': 'nosniff',
+    ...(inline ? {} : { 'Content-Disposition': 'attachment', 'Content-Security-Policy': "sandbox; default-src 'none'", 'X-Original-Type': row.type }),
   });
   fs.createReadStream(path.join(FILES_DIR, id)).pipe(res);
 }

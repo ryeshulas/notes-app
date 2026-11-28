@@ -205,10 +205,18 @@ class MainActivity : Activity() {
         for (u in uris.take(10)) {
             try {
                 val type = contentResolver.getType(u) ?: i.type ?: "image/jpeg"
+                if (type.startsWith("text/") || type.contains("wordprocessingml")) {
+                    val bytes = contentResolver.openInputStream(u)?.use { it.readBytes() } ?: continue
+                    if (bytes.size > 40 * 1024 * 1024) continue
+                    o.put("doc", Base64.encodeToString(bytes, Base64.NO_WRAP)).put("docType", type)
+                        .put("docName", displayName(u) ?: u.lastPathSegment ?: "document")
+                    o.remove("text")
+                    continue
+                }
                 if (type == "application/pdf") {
                     val bytes = contentResolver.openInputStream(u)?.use { it.readBytes() } ?: continue
                     if (bytes.size > 60 * 1024 * 1024) continue
-                    o.put("pdf", Base64.encodeToString(bytes, Base64.NO_WRAP)).put("pdfName", u.lastPathSegment ?: "shared.pdf")
+                    o.put("pdf", Base64.encodeToString(bytes, Base64.NO_WRAP)).put("pdfName", displayName(u) ?: u.lastPathSegment ?: "shared.pdf")
                     continue
                 }
                 if (!type.startsWith("image/")) continue
@@ -220,6 +228,32 @@ class MainActivity : Activity() {
         }
         if (images.length() > 0) o.put("images", images)
         return o.toString()
+    }
+
+    private fun displayName(u: Uri): String? = try {
+        contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    } catch (e: Exception) { null }
+
+    /** Open an attached file in whatever app handles it (PDF viewer, Word, etc.). */
+    fun openFile(name: String, mime: String, base64: String) {
+        try {
+            val dir = File(cacheDir, "shared").apply { mkdirs() }
+            dir.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 24 * 3600 * 1000) it.delete() }
+            val safe = name.replace(Regex("[\\/:*?\"<>|]"), "_").ifBlank { "file" }
+            val f = File(dir, safe)
+            f.writeBytes(Base64.decode(base64, Base64.DEFAULT))
+            val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
+            val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime.ifBlank { "application/octet-stream" })
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            runOnUiThread {
+                try { startActivity(Intent.createChooser(view, "Open with")) }
+                catch (e: Exception) { Toast.makeText(this, "No app on this device can open $name", Toast.LENGTH_LONG).show() }
+            }
+        } catch (e: Exception) {
+            runOnUiThread { Toast.makeText(this, "Couldn't open the file: ${e.message}", Toast.LENGTH_LONG).show() }
+        }
     }
 
     // ---------------------------------------------------------------- picking pictures / files

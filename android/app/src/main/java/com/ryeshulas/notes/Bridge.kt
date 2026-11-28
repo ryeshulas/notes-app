@@ -120,6 +120,9 @@ class Bridge(private val act: MainActivity) {
     /** Open Google's document scanner. Pages arrive via window.androidScanPage, then {pages: n} or {error}. */
     @JavascriptInterface fun scanDocument(callbackId: String) = act.startScan(callbackId)
 
+    /** Open an attached file in another app. */
+    @JavascriptInterface fun openFile(name: String, mime: String, base64: String) = act.openFile(name, mime, base64)
+
     /** Clipboard access (the WebView can't read the clipboard on its own). */
     @JavascriptInterface fun readClipboard(): String {
         val cm = act.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager

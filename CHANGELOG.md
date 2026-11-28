@@ -2,6 +2,12 @@
 
 The version shows in the app under the folder menu. Each change gets a new number.
 
+## 0.30.0 (Android app 1.2.0)
+- **Attach files** to a note: 📎 in the Type toolbar (any kind of file, up to 50 MB each). Tap the file to open it, ⤓ to save a copy. The file name is searchable. On Android, files open in the right app (PDF viewer, Word, etc.).
+- **Import a document as a note:** 📄 Import document in the folder menu (or 📄 Templates → Import a document). Word (.docx) keeps headings, bold/italic, lists, tables, links and pictures; text files keep bullets and numbering; PDFs bring in their text (scanned PDFs come in as pages you can write on). The original Word/PDF file is attached at the end of the note. Several files at once make several notes, in the folder you're viewing.
+- Android app 1.2.0: share a Word or text file to Notes to make a note from it; sharing a PDF asks whether to import its text or write on its pages.
+- For safety, attached files are only ever downloaded from the server, never shown inside the app.
+
 ## 0.29.1
 - Move-left and indent buttons are now the same size as undo, redo and lists (icon-only).
 - The list menu has a solid background and full-size options.
