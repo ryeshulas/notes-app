@@ -1689,10 +1689,61 @@ function layoutPage() {
   const avail = sc.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   if (avail <= 0) return;
   const k = printK || Math.min(avail / PAGE_BASE, PAGE_MAX_K) * ink.zoom;
-  page.style.width = `${Math.round(PAGE_BASE * k)}px`;
+  const drawW = Math.round(PAGE_BASE * k);
+  // Wide notes (laptop/desktop): the typed text uses the whole window width and wraps to it. The drawing
+  // layer keeps its usual size on the left, so handwriting and drawings stay the same on every device.
+  const wide = !printK && wideNotes() && avail > drawW + 40;
+  page.style.width = `${wide ? Math.round(Math.min(avail, WIDE_MAX)) : drawW}px`;
+  page.classList.toggle('wide', wide);
+  $('#ink-wrap').style.width = wide ? `${drawW}px` : '';
+  $('#backlinks').style.maxWidth = page.style.width;
   page.style.setProperty('--k', k.toFixed(4));
   ink.resize();
 }
+const WIDE_MAX = 2400;
+
+// ---- note panel width (laptop/desktop): drag its left edge, or ⤢ to use the whole window ----
+function applyEditorWidth() {
+  const w = parseInt(localStorage.getItem('editorWidth') || '', 10);
+  document.documentElement.classList.toggle('editor-sized', w > 0);
+  if (w > 0) document.documentElement.style.setProperty('--editor-w', `${Math.max(380, Math.min(w, innerWidth - 60))}px`);
+  document.body.classList.toggle('editor-full', localStorage.getItem('editorFull') === '1');
+  $('#note-expand').classList.toggle('on', document.body.classList.contains('editor-full'));
+  $('#note-expand').textContent = document.body.classList.contains('editor-full') ? '⤡' : '⤢';
+  $('#note-expand').title = document.body.classList.contains('editor-full') ? 'Show the note list again' : 'Use the whole window for this note';
+}
+$('#note-expand').addEventListener('click', () => {
+  localStorage.setItem('editorFull', document.body.classList.contains('editor-full') ? '0' : '1');
+  applyEditorWidth();
+});
+$('#editor-resize').addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  const handle = e.currentTarget;
+  handle.setPointerCapture(e.pointerId);
+  handle.classList.add('dragging');
+  const right = $('#editor').getBoundingClientRect().right;
+  const move = (ev) => {
+    const w = Math.max(380, Math.min(right - ev.clientX, innerWidth - 60));
+    localStorage.setItem('editorWidth', String(Math.round(w)));
+    applyEditorWidth();
+  };
+  const up = () => { handle.classList.remove('dragging'); handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', up); };
+  handle.addEventListener('pointermove', move);
+  handle.addEventListener('pointerup', up);
+});
+$('#editor-resize').addEventListener('dblclick', () => { localStorage.removeItem('editorWidth'); applyEditorWidth(); });
+window.addEventListener('resize', applyEditorWidth);
+applyEditorWidth();
+// On by default where there's a mouse (laptop/desktop); off by default on touch screens.
+function wideNotes() {
+  const v = localStorage.getItem('wideNotes');
+  return v === null ? matchMedia('(pointer: fine)').matches : v === '1';
+}
+$('#wide-notes').checked = wideNotes();
+$('#wide-notes').addEventListener('change', (e) => {
+  localStorage.setItem('wideNotes', e.target.checked ? '1' : '0');
+  if (state.openId) layoutPage();
+});
 let pageAvail = 0;
 new ResizeObserver(() => {
   const w = $('#editor-scroll').clientWidth;
@@ -1752,6 +1803,7 @@ $('#page').addEventListener('pointerdown', (e) => {
   // The S Pen always writes: touching the page with it switches to Write and starts the stroke
   // (or the lasso, if that's the tool picked).
   if (e.pointerType !== 'pen') return;
+  if (e.clientX > $('#ink-wrap').getBoundingClientRect().right) return;   // wide notes: beyond the drawing area
   e.preventDefault();
   e.stopPropagation();
   setMode('write');

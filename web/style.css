@@ -346,6 +346,15 @@ body:not(.menu-pinned) #sidebar.open { transform: none; }
 .pin-menu { flex-basis: 100%; text-align: left; background: none; border: 0; color: var(--muted); font-size: 13px; padding: 5px 8px; border-radius: 6px; white-space: nowrap; }
 .pin-menu.on { color: var(--text); background: rgba(0,0,0,.06); }
 @media (max-width: 1100px) { #editor { width: min(640px, 75%); } }
+/* the note panel can be resized (drag its left edge) or expanded to the whole window */
+@media (min-width: 701px) {
+  html.editor-sized #editor { width: var(--editor-w); }
+  body.editor-full #editor { width: 100% !important; box-shadow: none; }
+}
+.editor-resize { position: absolute; left: -4px; top: 0; bottom: 0; width: 9px; cursor: ew-resize; z-index: 6; touch-action: none; }
+.editor-resize:hover, .editor-resize.dragging { background: linear-gradient(to right, transparent 3px, rgba(217,154,0,.55) 3px, rgba(217,154,0,.55) 6px, transparent 6px); }
+body.editor-full .editor-resize { display: none; }
+#note-expand.on { background: rgba(0,0,0,.08); }
 
 .mobile-only { display: none; }
 .fab { position: fixed; right: 20px; bottom: 24px; width: 58px; height: 58px; border-radius: 50%; border: 0;
@@ -622,3 +631,8 @@ html.dark .file-name { color: #8cb8ff; }
 .file-btn { background: none; border: 0; font-size: 1.1em; padding: 6px; border-radius: 8px; color: inherit; }
 .file-btn:hover { background: rgba(0,0,0,.07); }
 .hidden-mark { font-size: 12px; margin-left: 4px; opacity: .75; }
+
+/* wide notes: show where the drawing area ends while drawing */
+#editor.mode-write .page.wide #ink-wrap { box-shadow: 1px 0 0 rgba(0,0,0,.14); }
+html.dark #editor.mode-write .page.wide #ink-wrap { box-shadow: 1px 0 0 rgba(255,255,255,.16); }
+.page.wide .backlinks { max-width: none; }

@@ -2,6 +2,10 @@
 
 The version shows in the app under the folder menu. Each change gets a new number.
 
+## 0.32.0
+- **Wider notes on the laptop/desktop:** drag the left edge of the note panel to make it wider (double-click the edge to reset), or ⤢ to use the whole window (⤡ to bring the list back). Both are remembered.
+- Typed text now wraps to the full width of the note on the laptop/desktop. Drawings and handwriting keep their usual size on the left (a faint line marks the edge of the drawing area in Write mode), so they look the same on the phone and tablet. Folder menu → "Wide notes on this device" turns this on or off per device (on by default with a mouse, off on touch screens).
+
 ## 0.31.0
 - Folders can be hidden from **All notes**: folder ⋯ → 🙈 Hide from All notes. Their notes only show when you open that folder (reminders still show in ⏰ Reminders); they're also left out of search from All notes and the Android widget. The folder gets a 🙈 mark; ⋯ → 👁 Show in All notes undoes it.
 

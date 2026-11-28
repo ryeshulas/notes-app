@@ -53,6 +53,7 @@
           <option value="dark">🌙 Dark</option>
         </select>
         <label class="setting"><input type="checkbox" id="checked-bottom"> Move checked items to the bottom</label>
+        <label class="setting" title="Typed text uses the full width of the window on this device"><input type="checkbox" id="wide-notes"> Wide notes on this device</label>
         <button id="pin-menu" class="pin-menu" title="Keep the folder menu open">📌 Keep open</button>
         <span id="sync-status" class="sync" title="Sync status">●</span>
         <button id="logout" class="link">Sign out</button>
@@ -99,11 +100,13 @@
     </main>
 
     <section id="editor" class="hidden">
+      <div id="editor-resize" class="editor-resize desktop-only" title="Drag to make the note wider or narrower"></div>
       <header class="bar editor-bar">
         <button id="back" class="icon-btn back-btn" aria-label="Back to notes" title="Back to notes"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <input id="note-title" placeholder="Title">
         <select id="note-folder" aria-label="Folder"></select>
         <button id="note-pin" class="icon-btn pin-btn" title="Pin this note to the top"></button>
+        <button id="note-expand" class="icon-btn desktop-only" title="Use the whole window for this note" aria-label="Expand">⤢</button>
         <button id="note-popout" class="icon-btn desktop-only" title="Open in its own window">⧉</button>
         <button id="note-more" class="icon-btn" title="More: history, print / PDF" aria-label="More">⋯</button>
         <button id="note-delete" class="icon-btn" title="Move to trash">🗑</button>
