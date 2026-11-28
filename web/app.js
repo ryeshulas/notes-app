@@ -2811,6 +2811,23 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'ArrowLeft') stepViewer(-1);
 }, true);
 
+// ---- short screens (phone held sideways): hide the header and tools while reading ----
+const shortScreen = matchMedia('(max-height: 520px)');
+let lastScrollTop = 0;
+$('#editor-scroll').addEventListener('scroll', () => {
+  const top = $('#editor-scroll').scrollTop;
+  const d = top - lastScrollTop;
+  lastScrollTop = top;
+  if (!shortScreen.matches) { $('#editor').classList.remove('chrome-hidden'); return; }
+  if (top < 40 || d < -8) $('#editor').classList.remove('chrome-hidden');
+  else if (d > 8 && top > 80) { $('#editor').classList.add('chrome-hidden'); $('#editor').classList.remove('show-colors'); }
+}, { passive: true });
+shortScreen.addEventListener('change', () => $('#editor').classList.remove('chrome-hidden', 'show-colors'));
+$('#show-colors').addEventListener('click', () => {
+  $('#note-menu').classList.add('hidden');
+  $('#editor').classList.toggle('show-colors');
+});
+
 // Setting: move checked items to the bottom of their checklist.
 $('#checked-bottom').checked = localStorage.getItem('checkedToBottom') !== '0';
 $('#checked-bottom').addEventListener('change', (e) => localStorage.setItem('checkedToBottom', e.target.checked ? '1' : '0'));
@@ -2893,6 +2910,7 @@ const editor = {
     $('#editor').style.setProperty('--c', noteColor(d.color));
     document.querySelectorAll('#note-colors .swatch').forEach((s) => s.classList.toggle('active', s.dataset.color === (d.color || 'yellow')));
     ink.load(d.ink);
+    $('#editor').classList.remove('chrome-hidden', 'show-colors');
     showRemindChip(d.remind);
     applyPaper(d.bg);
     renderBacklinks();

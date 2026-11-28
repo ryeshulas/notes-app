@@ -2,6 +2,9 @@
 
 The version shows in the app under the folder menu. Each change gets a new number.
 
+## 0.36.0
+- Phone held sideways (short screens): the note header and toolbar are compact — the tools are one row you can swipe sideways, and the color circles move to ⋯ → 🎨 Note color. Scrolling down to read hides the header and toolbar; scrolling up a little (or reaching the top) brings them back.
+
 ## 0.35.0
 - **Wide notes in landscape on phones and tablets:** turn the device sideways and the open note fills the screen with the typed text wrapping to the full width (upright stays as before). ⤡ brings the note list back alongside; ⤢ fills the screen again.
 - The folder-menu setting is now **Note width: Normal / Wide in landscape / Always wide**, per device. Defaults: Always wide with a mouse, Wide in landscape on touch screens. Drawings and handwriting keep their size on the left in every mode.

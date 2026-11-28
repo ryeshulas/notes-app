@@ -658,3 +658,37 @@ html.dark #editor.mode-write .page.wide #ink-wrap { box-shadow: 1px 0 0 rgba(255
 .viewer.zoomed .viewer-nav { display: none; }
 body.viewing #pictext-pop { z-index: 95; }
 .setting select { font: inherit; font-size: 13px; margin-left: auto; padding: 2px 4px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: inherit; }
+
+/* ---- short screens (a phone held sideways): keep the note readable ---- */
+.short-only { display: none; }
+.editor-bar { transition: max-height .2s ease, padding .2s ease, opacity .2s ease; max-height: 90px; }
+.tools-head { transition: transform .2s ease; }
+@media (max-height: 520px) {
+  .short-only { display: block; }
+  #note-colors { display: none; }
+  #editor.show-colors #note-colors { display: flex; padding: 2px 12px 4px; }
+  .editor-bar { padding: 4px 10px 2px; }
+  .editor-bar .icon-btn { width: 38px; height: 38px; }
+  #note-title { font-size: 16px; padding-top: 6px; padding-bottom: 6px; }
+  /* one row of tools that scrolls sideways */
+  .tools-head { display: flex; align-items: center; gap: 6px; padding: 3px 0; margin-bottom: 4px; }
+  .mode-switch { margin: 0; flex: none; }
+  .mode-btn { padding: 4px 12px; min-height: 36px; font-size: 15px; }
+  .tools-head .type-tools, .tools-head .ink-tools { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; overflow-x: auto;
+    min-width: 0; flex: 1; scrollbar-width: none; }
+  .tools-head .type-tools::-webkit-scrollbar, .tools-head .ink-tools::-webkit-scrollbar { display: none; }
+  #editor.mode-write .tools-head .type-tools, #editor.mode-type .tools-head .ink-tools { display: none; }
+  .format-tools, .text-tools { flex-wrap: nowrap; margin: 0; flex: none; }
+  .format-tools .fmt { min-height: 36px; }
+  .tool.big-icon svg { width: 22px; height: 22px; }
+  /* scrolling down to read hides the header and tools; scrolling up brings them back */
+  #editor.chrome-hidden .editor-bar { max-height: 0; padding-top: 0; padding-bottom: 0; opacity: 0; overflow: hidden; }
+  #editor.chrome-hidden .tools-head { transform: translateY(-110%); }
+  #editor.chrome-hidden #note-colors { display: none; }
+}
+@media (max-height: 520px) {
+  .tools-head .ink-tools > *, .tools-head .text-tools > *, .tools-head .format-tools > * { flex: none; }
+  .tools-head .ink-colors, .tools-head .ink-tools .colors { display: flex; flex-wrap: nowrap; }
+  .tools-head .ink-tools button, .tools-head .text-tools button { white-space: nowrap; }
+  .tools-head .ink-tools { padding: 2px 6px; }
+}
