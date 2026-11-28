@@ -2,6 +2,9 @@
 
 The version shows in the app under the folder menu. Each change gets a new number.
 
+## 0.33.0
+- Leaving a note that has nothing in it (no title, text, handwriting, pictures or files) — with ← , the phone's Back button/gesture, or Escape — asks: **Delete it**, **Save it**, or **Keep editing**.
+
 ## 0.32.0
 - **Wider notes on the laptop/desktop:** drag the left edge of the note panel to make it wider (double-click the edge to reset), or ⤢ to use the whole window (⤡ to bring the list back). Both are remembered.
 - Typed text now wraps to the full width of the note on the laptop/desktop. Drawings and handwriting keep their usual size on the left (a faint line marks the edge of the drawing area in Write mode), so they look the same on the phone and tablet. Folder menu → "Wide notes on this device" turns this on or off per device (on by default with a mouse, off on touch screens).

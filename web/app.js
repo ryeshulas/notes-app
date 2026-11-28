@@ -2876,8 +2876,54 @@ $('#note-popout').addEventListener('click', async () => {
   closeEditor();
 });
 
-$('#back').addEventListener('click', () => { if (history.state?.note) history.back(); else closeEditor(); });
-window.addEventListener('popstate', () => { if (state.openId && !history.state?.note) closeEditor(true); });
+$('#back').addEventListener('click', () => leaveNote(false));
+window.addEventListener('popstate', () => { if (state.openId && !history.state?.note) leaveNote(true); });
+
+// Leaving a note with nothing in it (no title, text, handwriting, pictures or files) asks whether to
+// save or delete it.
+function noteIsEmpty() {
+  if (!state.openId) return false;
+  const d = editor.collect();
+  return !(d.title || '').trim() && !(d.text || '').trim() && !(d.ink?.strokes?.length) && !(d.ink?.items?.length);
+}
+let emptyLeave = null;   // { fromPopstate }
+function leaveNote(fromPopstate) {
+  if (state.openId && !isPopout && noteIsEmpty()) {
+    emptyLeave = { fromPopstate };
+    $('#empty-pop').classList.remove('hidden');
+    return;
+  }
+  finishLeaving(fromPopstate);
+}
+function finishLeaving(fromPopstate) {
+  if (fromPopstate) { closeEditor(true); return; }
+  if (history.state?.note) { closeEditor(); history.back(); }    // (the note is already closed when popstate arrives)
+  else closeEditor();
+}
+async function answerEmpty(choice) {
+  const leave = emptyLeave;
+  emptyLeave = null;
+  $('#empty-pop').classList.add('hidden');
+  if (!leave) return;
+  const id = state.openId;
+  if (choice === 'edit') {
+    if (leave.fromPopstate) history.pushState({ note: id }, '');    // back was already used; stay on the note
+    return;
+  }
+  if (choice === 'delete') {
+    if (state.draft && state.draft.id === id) state.draft = null;       // never saved: just drop it
+    else { await editor.flush(); const n = getNote(id); if (n) await save('note', id, n.data, true); }
+  } else if (state.draft && state.draft.id === id) {
+    await save('note', id, editor.collect());
+    state.draft = null;
+  }
+  finishLeaving(leave.fromPopstate);
+  renderSidebar(); renderList();
+  if (choice === 'delete') toast('Empty note deleted');
+}
+$('#empty-delete').addEventListener('click', () => answerEmpty('delete'));
+$('#empty-save').addEventListener('click', () => answerEmpty('save'));
+$('#empty-keep-editing').addEventListener('click', () => answerEmpty('edit'));
 
 function openNote(id, { pushHistory = true, focus } = {}) {
   if (state.openId && state.openId !== id) editor.flush();
@@ -2913,7 +2959,10 @@ document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && state.openId && document.activeElement?.tagName !== 'INPUT' && !body.focused()) {
     e.preventDefault(); ink.undoLast();
   }
-  if (e.key === 'Escape' && state.openId && !isPopout && !e.defaultPrevented && $('#ctx-menu').classList.contains('hidden')) closeEditor();
+  if (e.key === 'Escape' && state.openId && !isPopout && !e.defaultPrevented && $('#ctx-menu').classList.contains('hidden')) {
+    if (!$('#empty-pop').classList.contains('hidden')) answerEmpty('edit');
+    else leaveNote(false);
+  }
 });
 
 // ---------------------------------------------------------------- device name (shown in version history)
@@ -3295,6 +3344,7 @@ async function openShared() {
 // Android back button: close whatever is open, one step at a time.
 window.androidBack = () => {
   const open = (sel) => { const el = $(sel); return el && !el.classList.contains('hidden'); };
+  if (open('#empty-pop')) { answerEmpty('edit'); return true; }
   if (open('#convert-pop')) { closeConvert(); return true; }
   if (open('#remind-pop')) { $('#remind-pop').classList.add('hidden'); return true; }
   if (open('#pictext-pop')) { $('#pictext-pop').classList.add('hidden'); return true; }

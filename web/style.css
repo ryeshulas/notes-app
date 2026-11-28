@@ -636,3 +636,6 @@ html.dark .file-name { color: #8cb8ff; }
 #editor.mode-write .page.wide #ink-wrap { box-shadow: 1px 0 0 rgba(0,0,0,.14); }
 html.dark #editor.mode-write .page.wide #ink-wrap { box-shadow: 1px 0 0 rgba(255,255,255,.16); }
 .page.wide .backlinks { max-width: none; }
+
+.empty-pop { bottom: auto; top: 30%; }
+.convert-actions .danger-btn { background: #e0524b; border-color: #b3261e; color: #fff; }
