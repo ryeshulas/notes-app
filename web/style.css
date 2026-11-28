@@ -657,3 +657,4 @@ html.dark #editor.mode-write .page.wide #ink-wrap { box-shadow: 1px 0 0 rgba(255
 @media (pointer: coarse) { .viewer-nav { display: none; } }
 .viewer.zoomed .viewer-nav { display: none; }
 body.viewing #pictext-pop { z-index: 95; }
+.setting select { font: inherit; font-size: 13px; margin-left: auto; padding: 2px 4px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: inherit; }

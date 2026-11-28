@@ -1715,13 +1715,21 @@ function applyEditorWidth() {
   const w = parseInt(localStorage.getItem('editorWidth') || '', 10);
   document.documentElement.classList.toggle('editor-sized', w > 0);
   if (w > 0) document.documentElement.style.setProperty('--editor-w', `${Math.max(380, Math.min(w, innerWidth - 60))}px`);
-  document.body.classList.toggle('editor-full', localStorage.getItem('editorFull') === '1');
+  document.body.classList.toggle('editor-full', editorFull());
   $('#note-expand').classList.toggle('on', document.body.classList.contains('editor-full'));
   $('#note-expand').textContent = document.body.classList.contains('editor-full') ? '⤡' : '⤢';
   $('#note-expand').title = document.body.classList.contains('editor-full') ? 'Show the note list again' : 'Use the whole window for this note';
 }
+// Phones/tablets: when the note goes wide (landscape) it fills the screen like it does upright, unless
+// ⤡ was used to bring the list back. Laptop/desktop: the note list stays unless ⤢ is used.
+const touchScreen = () => matchMedia('(pointer: coarse)').matches;
+function editorFull() {
+  if (touchScreen()) return localStorage.getItem('editorFullTouch') !== '0' && wideNotes();
+  return localStorage.getItem('editorFull') === '1';
+}
 $('#note-expand').addEventListener('click', () => {
-  localStorage.setItem('editorFull', document.body.classList.contains('editor-full') ? '0' : '1');
+  localStorage.setItem(touchScreen() ? 'editorFullTouch' : 'editorFull', document.body.classList.contains('editor-full') ? '0' : '1');
+  if (touchScreen() && !wideNotes() && localStorage.getItem('editorFullTouch') === '1') { localStorage.setItem('wideNotes', '1'); $('#wide-notes').value = '1'; }
   applyEditorWidth();
 });
 $('#editor-resize').addEventListener('pointerdown', (e) => {
@@ -1743,15 +1751,25 @@ $('#editor-resize').addEventListener('dblclick', () => { localStorage.removeItem
 window.addEventListener('resize', applyEditorWidth);
 applyEditorWidth();
 // On by default where there's a mouse (laptop/desktop); off by default on touch screens.
-function wideNotes() {
+// Note width setting (per device): "1" always wide, "landscape" wide only when the screen is sideways,
+// "0" normal. Default: always wide with a mouse, wide in landscape on phones and tablets.
+function wideSetting() {
   const v = localStorage.getItem('wideNotes');
-  return v === null ? matchMedia('(pointer: fine)').matches : v === '1';
+  if (v === '1' || v === '0' || v === 'landscape') return v;
+  return matchMedia('(pointer: fine)').matches ? '1' : 'landscape';
 }
-$('#wide-notes').checked = wideNotes();
+function wideNotes() {
+  const v = wideSetting();
+  return v === '1' || (v === 'landscape' && innerWidth > innerHeight);
+}
+$('#wide-notes').value = wideSetting();
 $('#wide-notes').addEventListener('change', (e) => {
-  localStorage.setItem('wideNotes', e.target.checked ? '1' : '0');
+  localStorage.setItem('wideNotes', e.target.value);
+  applyEditorWidth();
   if (state.openId) layoutPage();
 });
+// Turning the phone/tablet re-lays out the open note.
+matchMedia('(orientation: landscape)').addEventListener('change', () => { if (state.openId) requestAnimationFrame(layoutPage); });
 let pageAvail = 0;
 new ResizeObserver(() => {
   const w = $('#editor-scroll').clientWidth;

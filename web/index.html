@@ -53,7 +53,13 @@
           <option value="dark">🌙 Dark</option>
         </select>
         <label class="setting"><input type="checkbox" id="checked-bottom"> Move checked items to the bottom</label>
-        <label class="setting" title="Typed text uses the full width of the window on this device"><input type="checkbox" id="wide-notes"> Wide notes on this device</label>
+        <label class="setting" title="Typed text can use the full width of the screen on this device">Note width
+          <select id="wide-notes">
+            <option value="0">Normal</option>
+            <option value="landscape">Wide in landscape</option>
+            <option value="1">Always wide</option>
+          </select>
+        </label>
         <button id="pin-menu" class="pin-menu" title="Keep the folder menu open">📌 Keep open</button>
         <span id="sync-status" class="sync" title="Sync status">●</span>
         <button id="logout" class="link">Sign out</button>

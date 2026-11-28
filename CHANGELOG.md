@@ -2,6 +2,10 @@
 
 The version shows in the app under the folder menu. Each change gets a new number.
 
+## 0.35.0
+- **Wide notes in landscape on phones and tablets:** turn the device sideways and the open note fills the screen with the typed text wrapping to the full width (upright stays as before). ⤡ brings the note list back alongside; ⤢ fills the screen again.
+- The folder-menu setting is now **Note width: Normal / Wide in landscape / Always wide**, per device. Defaults: Always wide with a mouse, Wide in landscape on touch screens. Drawings and handwriting keep their size on the left in every mode.
+
 ## 0.34.0
 - **View pictures full screen:** long-press a picture (right-click on the laptop) → 🔍 View full screen, double-tap it, or tap it and use ⤢ View. In the viewer: pinch, double-tap or scroll to zoom, drag to look around, swipe left/right (or ‹ ›, arrow keys) for the note's other pictures, swipe down / Back / ✕ / Escape to close. ⤓ Save keeps a copy; Aa Text shows any text in the picture. Works for pictures in the drawing, in the typed text, scans and PDF pages.
 
