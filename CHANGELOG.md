@@ -2,6 +2,10 @@
 
 The version shows in the app under the folder menu. Each change gets a new number.
 
+## 0.38.0
+- **Handwriting to text for the whole note:** ⋯ → Aa Handwriting to text reads all the handwriting in the note and shows it as printed text to check and fix. Then **Replace handwriting** (each line becomes printed text in the same spot — Undo brings the handwriting back), **Add to typed text**, or **⧉ Copy**. Lasso → Aa To text still does just part of a note, and now also replaces line by line and has Copy.
+- On the laptop (no handwriting reader there) the same menu item shows the text the Android app has already read, to copy or add to the typed text.
+
 ## 0.37.0
 - **Important notes:** the red **!** button in a note's header marks it important (tap again to unmark). Important notes show a red ! next to their title on the tile. In Select mode, **! Important** marks or unmarks several notes at once.
 - New sort option **Importance:** important notes first, then within each group the note edited longest ago at the top. (Pinned notes still stay in their own section at the top.)

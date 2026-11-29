@@ -3667,19 +3667,47 @@ function strokeLines(strokes) {
 }
 let convertJob = null;
 function closeConvert() { $('#convert-pop').classList.add('hidden'); convertJob = null; }
-$('#lasso-text').addEventListener('click', () => {
-  if (!android || !ink.sel.length) return;
-  const sel = ink.sel.slice();
+// Read handwriting (the given strokes) and show it as printed text to check, then replace / add / copy.
+function startConvert(sel, whole) {
   const lines = strokeLines(sel);
   if (!lines.length) return;
-  const id = String(Date.now());
-  convertJob = { id, sel, lines, box: ink.selBox.slice() };
+  // where each line starts on the page, so "Replace" can put each line's text back in the same spot
+  for (const l of lines) {
+    let x = Infinity;
+    for (const b of l.items) for (let i = 0; i < b.st.p.length; i += 3) x = Math.min(x, b.st.p[i]);
+    l.x1 = x;
+  }
+  convertJob = { id: String(Date.now()), sel, lines, whole, box: [Math.min(...lines.map((l) => l.x1)), lines[0].y1] };
   $('#convert-status').textContent = 'Reading your handwriting…';
   $('#convert-text').value = '';
   $('#convert-alts').textContent = '';
+  $('#convert-label').classList.remove('hidden');
+  $('#convert-body').classList.remove('hidden');
   $('#convert-pop').classList.remove('hidden');
   const payload = lines.map((l) => l.items.map((b) => { const f = []; for (let i = 0; i < b.st.p.length; i += 3) f.push(b.st.p[i], b.st.p[i + 1]); return f; }));
   android.recognize(JSON.stringify(payload), 'convert');
+}
+$('#lasso-text').addEventListener('click', () => {
+  if (!android || !ink.sel.length) return;
+  startConvert(ink.sel.slice(), false);
+});
+// ⋯ → Handwriting to text: all the handwriting in the note. On a laptop (no handwriting reader) it shows
+// the text the Android app has already read for search.
+$('#ink-to-text').addEventListener('click', () => {
+  $('#note-menu').classList.add('hidden');
+  const strokes = ink.strokes.filter((st) => st.t !== 'highlighter');
+  if (!strokes.length) { toast('There\'s no handwriting in this note'); return; }
+  if (android) { setMode('write'); ink.clearSelection(); startConvert(strokes, true); return; }
+  const text = inkText(state.openId);
+  convertJob = null;
+  $('#convert-text').value = text;
+  $('#convert-alts').textContent = '';
+  $('#convert-label').classList.add('hidden');
+  $('#convert-body').classList.toggle('hidden', !text);
+  $('#convert-status').textContent = text
+    ? 'Read by the Android app. Open this note there to convert the handwriting itself.'
+    : 'Handwriting is read by the Android app. Open this note there once and the text will show here too.';
+  $('#convert-pop').classList.remove('hidden');
 });
 // Answers from the app arrive here and go to whoever asked.
 const androidHandlers = new Map();
@@ -3704,7 +3732,7 @@ androidHandlers.set('convert', (res) => {
 });
 function removeConverted() {
   const gone = new Set(convertJob.sel);
-  ink.pushUndo();
+  ink.pushUndo(true);    // undo brings the handwriting back and removes the printed text
   ink.strokes = ink.strokes.filter((st) => !gone.has(st));
   ink.sel = []; ink.selBox = null; showLassoBar();
   ink.renderBase(); ink.onChange?.();
@@ -3713,15 +3741,24 @@ $('#convert-label').addEventListener('click', () => {
   const text = $('#convert-text').value.trim();
   if (!convertJob || !text) return;
   const { box, lines } = convertJob;
-  const lineH = lines.reduce((s, l) => s + (l.y2 - l.y1), 0) / lines.length;
+  const size = (h) => Math.max(24, Math.min(72, h * 0.7));
+  const out = $('#convert-text').value.split('\n');
   removeConverted();
-  canvasItems.addText(box[0], box[1], text, Math.max(24, Math.min(72, lineH * 0.7)));
+  if (out.length === lines.length) {
+    // one printed line where each handwritten line was
+    lines.forEach((l, k) => { if (out[k].trim()) canvasItems.addText(l.x1, l.y1, out[k].trim(), size(l.y2 - l.y1)); });
+  } else {
+    const lineH = lines.reduce((s, l) => s + (l.y2 - l.y1), 0) / lines.length;
+    canvasItems.addText(box[0], box[1], text, size(lineH));
+  }
+  canvasItems.select(null);
   closeConvert();
 });
+$('#convert-copy').addEventListener('click', async () => { if (await writeClipboard($('#convert-text').value)) toast('Copied'); });
 $('#convert-body').addEventListener('click', () => {
   const text = $('#convert-text').value.trim();
-  if (!convertJob || !text) return;
-  removeConverted();
+  if (!text) return;
+  if (convertJob) removeConverted();     // (on a laptop the handwriting stays; only the text is added)
   closeConvert();
   setMode('type');
   body.appendText(text);
