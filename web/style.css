@@ -692,3 +692,15 @@ body.viewing #pictext-pop { z-index: 95; }
   .tools-head .ink-tools button, .tools-head .text-tools button { white-space: nowrap; }
   .tools-head .ink-tools { padding: 2px 6px; }
 }
+
+/* important notes: red ! */
+.important-btn { font-size: 20px; font-weight: 900; color: #c62828; border: 1px solid var(--line); line-height: 1; }
+.important-btn.on { background: #d32f2f; border-color: #b71c1c; color: #fff; }
+.imp-badge { display: inline-flex; align-items: center; justify-content: center; width: 1.2em; height: 1.2em; margin-right: 6px;
+  border-radius: 50%; background: #d32f2f; color: #fff; font-weight: 900; font-size: .9em; line-height: 1; vertical-align: .05em; flex: none; }
+.imp-red { color: #d32f2f; font-weight: 900; }
+@media (max-width: 600px) {
+  #note-folder { max-width: 92px; font-size: 14px; padding-left: 6px; padding-right: 2px; }
+  .editor-bar { gap: 2px; padding-left: 6px; padding-right: 6px; }
+  .editor-bar .icon-btn { min-width: 34px; padding-left: 4px; padding-right: 4px; }
+}

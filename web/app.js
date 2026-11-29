@@ -557,6 +557,8 @@ function visibleNotes() {
 }
 const titleOf = (n) => (n.data.title || (n.data.text || '').split('\n').find((l) => l.trim()) || '').trim().toLowerCase();
 function compareNotes(a, b) {
+  // Importance: important notes first, then the ones edited longest ago at the top
+  if (state.sort === 'importance') return (Number(!!b.data.important) - Number(!!a.data.important)) || (a.updated_at - b.updated_at);
   if (state.sort === 'created') return (b.data.created || b.updated_at) - (a.data.created || a.updated_at);
   if (state.sort === 'title') return titleOf(a).localeCompare(titleOf(b)) || (b.updated_at - a.updated_at);
   return b.updated_at - a.updated_at;
@@ -603,6 +605,13 @@ function renderList() {
     const h = document.createElement('h3');
     h.textContent = n.data.title || (n.data.text ? n.data.text.split('\n')[0].slice(0, 60) : strokes.length ? 'Drawing' : 'Untitled');
     if (!n.data.title) h.classList.add('untitled');
+    if (n.data.important) {
+      const imp = document.createElement('span');
+      imp.className = 'imp-badge';
+      imp.title = 'Important';
+      imp.textContent = '!';
+      h.prepend(imp);
+    }
     const m = document.createElement('div'); m.className = 'meta'; m.textContent = noteDate(n.updated_at);
     const nf = n.data.folder && state.records.get(keyOf('folder', n.data.folder));
     let chip = null;
@@ -745,6 +754,7 @@ function renderSelBar() {
   $('#sel-delete').textContent = state.view === 'trash' ? '🗑 Delete forever' : '🗑 Delete';
   const pickedNotes = [...state.picked].map((id) => getNote(id)).filter(Boolean);
   $('#sel-pin').textContent = pickedNotes.length && pickedNotes.every((x) => x.data.pinned) ? '✕ Unpin' : '📌 Pin';
+  $('#sel-important').innerHTML = pickedNotes.length && pickedNotes.every((x) => x.data.important) ? '✕ Not important' : '<b class="imp-red">!</b> Important';
   const sel = $('#sel-move');
   sel.textContent = '';
   sel.append(new Option('📁 Move to…', ''), new Option('Unfiled', '__none'));
@@ -785,6 +795,31 @@ $('#sel-move').addEventListener('change', async (e) => {
     $('#sel-colors').append(b);
   }
 })();
+$('#sel-important').addEventListener('click', async () => {
+  const all = [...state.picked].every((id) => getNote(id)?.data.important);
+  await updatePicked((n) => {
+    const data = { ...n.data, important: !all || undefined };
+    if (!data.important) delete data.important;
+    return { data, deleted: n.deleted };
+  });
+  renderList();
+});
+// Important: a red ! in the note and on its tile.
+function showImportant(on) {
+  const b = $('#note-important');
+  b.classList.toggle('on', on);
+  b.setAttribute('aria-pressed', String(on));
+  b.title = on ? 'Important (tap to unmark)' : 'Mark as important';
+}
+$('#note-important').addEventListener('click', () => {
+  const n = getNote(state.openId);
+  if (!n) return;
+  const on = !n.data.important;
+  n.data = { ...n.data, important: on || undefined };
+  if (!on) delete n.data.important;
+  showImportant(on);
+  editor.queueSave(0);
+});
 $('#sel-pin').addEventListener('click', async () => {
   const all = [...state.picked].every((id) => getNote(id)?.data.pinned);
   await updatePicked((n) => ({ data: { ...n.data, pinned: !all }, deleted: n.deleted }));
@@ -2907,6 +2942,7 @@ const editor = {
     body.load(BodyEditor.blocksForNote(d));
     $('#note-folder').value = d.folder && state.records.get(keyOf('folder', d.folder)) ? d.folder : '';
     showPinButton(!!d.pinned);
+    showImportant(!!d.important);
     $('#editor').style.setProperty('--c', noteColor(d.color));
     document.querySelectorAll('#note-colors .swatch').forEach((s) => s.classList.toggle('active', s.dataset.color === (d.color || 'yellow')));
     ink.load(d.ink);

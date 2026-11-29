@@ -2,6 +2,11 @@
 
 The version shows in the app under the folder menu. Each change gets a new number.
 
+## 0.37.0
+- **Important notes:** the red **!** button in a note's header marks it important (tap again to unmark). Important notes show a red ! next to their title on the tile. In Select mode, **! Important** marks or unmarks several notes at once.
+- New sort option **Importance:** important notes first, then within each group the note edited longest ago at the top. (Pinned notes still stay in their own section at the top.)
+- Phones: narrower folder picker in the note header so the title has more room.
+
 ## 0.36.0
 - Phone held sideways (short screens): the note header and toolbar are compact — the tools are one row you can swipe sideways, and the color circles move to ⋯ → 🎨 Note color. Scrolling down to read hides the header and toolbar; scrolling up a little (or reaching the top) brings them back.
 
