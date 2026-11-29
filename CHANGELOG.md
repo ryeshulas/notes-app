@@ -2,6 +2,9 @@
 
 The version shows in the app under the folder menu. Each change gets a new number.
 
+## 0.38.1
+- The red ! for important notes is now in the tile's upper-right corner, like the pin; when a note is both, the ! sits to the left of the pin (grid and list view).
+
 ## 0.38.0
 - **Handwriting to text for the whole note:** ⋯ → Aa Handwriting to text reads all the handwriting in the note and shows it as printed text to check and fix. Then **Replace handwriting** (each line becomes printed text in the same spot — Undo brings the handwriting back), **Add to typed text**, or **⧉ Copy**. Lasso → Aa To text still does just part of a note, and now also replaces line by line and has Copy.
 - On the laptop (no handwriting reader there) the same menu item shows the text the Android app has already read, to copy or add to the typed text.

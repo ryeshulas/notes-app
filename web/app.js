@@ -600,18 +600,19 @@ function renderList() {
     const check = document.createElement('span'); check.className = 'check'; check.textContent = state.picked.has(n.id) ? '✓' : '';
     card.append(check);
     card.style.setProperty('--c', noteColor(n.data.color));
-    if (n.data.pinned) { const p = document.createElement('span'); p.className = 'pin'; p.textContent = '📌'; card.append(p); }
+    // upper-right corner: red ! for important, then the pin
+    if (n.data.pinned || n.data.important) {
+      const flags = document.createElement('span');
+      flags.className = 'pin';
+      if (n.data.important) { const imp = document.createElement('span'); imp.className = 'imp-badge'; imp.title = 'Important'; imp.textContent = '!'; flags.append(imp); }
+      if (n.data.pinned) flags.append('📌');
+      card.append(flags);
+    }
     const strokes = n.data.ink?.strokes || [];
     const h = document.createElement('h3');
     h.textContent = n.data.title || (n.data.text ? n.data.text.split('\n')[0].slice(0, 60) : strokes.length ? 'Drawing' : 'Untitled');
     if (!n.data.title) h.classList.add('untitled');
-    if (n.data.important) {
-      const imp = document.createElement('span');
-      imp.className = 'imp-badge';
-      imp.title = 'Important';
-      imp.textContent = '!';
-      h.prepend(imp);
-    }
+
     const m = document.createElement('div'); m.className = 'meta'; m.textContent = noteDate(n.updated_at);
     const nf = n.data.folder && state.records.get(keyOf('folder', n.data.folder));
     let chip = null;
