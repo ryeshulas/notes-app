@@ -714,3 +714,7 @@ body.viewing #pictext-pop { z-index: 95; }
 .grid.list.selecting .card { grid-template-columns: 22px minmax(120px, 26%) 1fr auto 42px; }
 .grid.list .card .pin { justify-self: end; }
 .grid.list .card:has(.pin) h3 { padding-right: 0; }
+
+/* text selected across several lines */
+::highlight(note-pick) { background-color: rgba(66, 133, 244, .35); }
+html.dark ::highlight(note-pick) { background-color: rgba(120, 170, 255, .45); }

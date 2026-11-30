@@ -999,59 +999,155 @@ const BodyEditor = (() => {
 
     root.addEventListener('focusin', (e) => { const i = indexOf(e.target); if (i >= 0) lastIndex = i; });
 
-    // ---- picking whole lines (drag across lines, Shift+click, Ctrl+A) to copy, cut or delete ----
-    let picked = null;   // [first, last] line index
-    let dragFrom = null;
+    // ---- selecting text across lines ----
+    // Each line is edited on its own, and a browser selection can't cross from one line into the next. So
+    // when a mouse drag (or Shift+click) reaches another line, the selection is tracked here instead: from
+    // a point in one line to a point in another, painted with the CSS highlight API. Ctrl+A / Select all
+    // picks everything. Copy, cut, delete, paste and typing all work on it.
+    let picked = null;   // { a: {line, off}, b: {line, off} }  (a before b)
+    let anchor = null;   // where a drag / Shift+click started
+    let dragging = false;
+    const lineLen = (i) => (blocks[i] && !isObj(blocks[i]) ? (blocks[i].s || '').length : 0);
     function lineOf(node) {
       let n = node && (node.nodeType === 1 ? node : node.parentElement);
       while (n && n.parentElement !== root) n = n.parentElement;
       return n ? [...root.children].indexOf(n) : null;
     }
-    function showPicked() {
-      [...root.children].forEach((el, k) => el.classList.toggle('picked', !!picked && k >= picked[0] && k <= picked[1]));
-      onPick && onPick(picked ? picked[1] - picked[0] + 1 : 0);
+    const before = (p, q) => p.line < q.line || (p.line === q.line && p.off < q.off);
+    // The line and character offset under a screen point.
+    function pointFromXY(x, y) {
+      const els = [...root.children];
+      if (!els.length) return { line: 0, off: 0 };
+      let line = lineOf(document.elementFromPoint(x, y));
+      if (line == null || line < 0) {
+        // between lines or beside the text: the nearest line
+        line = els.length - 1;
+        for (let k = 0; k < els.length; k++) { const r = els[k].getBoundingClientRect(); if (y < r.bottom) { line = k; break; } }
+      }
+      const txt = textEl(line);
+      if (!txt || isObj(blocks[line])) return { line, off: 0 };
+      const r = txt.getBoundingClientRect();
+      if (y < r.top) return { line, off: 0 };
+      if (y > r.bottom) return { line, off: lineLen(line) };
+      let node = null, off = 0;
+      if (document.caretPositionFromPoint) { const c = document.caretPositionFromPoint(x, y); if (c) { node = c.offsetNode; off = c.offset; } }
+      else if (document.caretRangeFromPoint) { const c = document.caretRangeFromPoint(x, y); if (c) { node = c.startContainer; off = c.startOffset; } }
+      if (node && txt.contains(node)) return { line, off: Math.min(lineLen(line), offsetIn(txt, node, off)) };
+      return { line, off: x > r.left + r.width / 2 ? lineLen(line) : 0 };
     }
-    function pick(a, b) {
-      picked = a == null ? null : [Math.min(a, b), Math.max(a, b)];
-      if (picked) getSelection().removeAllRanges();
+    function showPicked() {
+      const lines = picked ? picked.b.line - picked.a.line + 1 : 0;
+      const hl = typeof CSS !== 'undefined' && CSS.highlights && typeof Highlight !== 'undefined';
+      [...root.children].forEach((el, k) => {
+        const inside = !!picked && k >= picked.a.line && k <= picked.b.line;
+        // objects (pictures, tables…) and, without the highlight API, whole lines get a tinted background
+        el.classList.toggle('picked', inside && (!hl || isObj(blocks[k])));
+      });
+      if (hl) {
+        if (!picked) CSS.highlights.delete('note-pick');
+        else {
+          const ranges = [];
+          for (let k = picked.a.line; k <= picked.b.line; k++) {
+            const el = textEl(k);
+            if (!el || isObj(blocks[k])) continue;
+            const s0 = k === picked.a.line ? picked.a.off : 0, s1 = k === picked.b.line ? picked.b.off : lineLen(k);
+            if (s1 <= s0 && lineLen(k)) continue;
+            const r = document.createRange();
+            const p0 = locate(el, s0), p1 = locate(el, s1);
+            r.setStart(p0.node, p0.offset); r.setEnd(p1.node, p1.offset);
+            ranges.push(r);
+          }
+          CSS.highlights.set('note-pick', new Highlight(...ranges));
+        }
+      }
+      onPick && onPick(lines);
+    }
+    function pickRange(p, q) {
+      if (!p || !q || (p.line === q.line && p.off === q.off)) { picked = null; showPicked(); return; }
+      picked = before(p, q) ? { a: p, b: q } : { a: q, b: p };
+      getSelection().removeAllRanges();
+      // keep the keyboard on a line in the note so keys and copy/cut reach the editor
+      const host = textEl(picked.a.line) || textEl(textLine(picked.a.line, 1));
+      if (host && document.activeElement !== host) host.focus({ preventScroll: true });
+      getSelection().removeAllRanges();
+      showPicked();
+    }
+    function pick(a, b) {       // whole lines a..b (or clear with a == null)
+      if (a == null) { picked = null; anchor = null; showPicked(); return; }
+      readAll();
+      const lo = Math.min(a, b), hi = Math.max(a, b);
+      picked = { a: { line: lo, off: 0 }, b: { line: hi, off: lineLen(hi) } };
+      getSelection().removeAllRanges();
       showPicked();
     }
     function pickedText() {
       if (!picked) return '';
       readAll();
-      return textFromBlocks(blocks.slice(picked[0], picked[1] + 1).filter((b) => !['img', 'audio', 'file'].includes(b.t)));
+      const out = [];
+      for (let k = picked.a.line; k <= picked.b.line; k++) {
+        const b = blocks[k];
+        if (!b || ['img', 'audio', 'file'].includes(b.t)) continue;
+        if (b.t === 'table') { out.push(b); continue; }
+        const s0 = k === picked.a.line ? picked.a.off : 0, s1 = k === picked.b.line ? picked.b.off : lineLen(k);
+        const piece = { ...b, r: null };
+        setRuns(piece, sliceRuns(runsOf(b), s0, s1));
+        if (s0 > 0) { piece.t = 'p'; piece.i = 0; }          // starts mid-line: no bullet / number
+        out.push(piece);
+      }
+      return textFromBlocks(out);
     }
-    // Remove the picked lines; with keepLine an empty line is left in their place. Returns that line's index.
+    // Delete the selection. With keepLine (typing / pasting over it) a line is left for the cursor.
+    // Returns the line the cursor ends up on.
     function deletePicked(keepLine) {
       if (!picked) return -1;
       readAll();
-      const [a, b] = picked;
+      const { a, b } = picked;
       picked = null;
-      blocks.splice(a, b - a + 1, ...(keepLine ? [clean({ t: 'p', s: '' })] : []));
-      if (!blocks.length) blocks = [clean({ t: 'p', s: '' })];
-      let j = Math.min(a, blocks.length - 1);
-      if (isObj(blocks[j])) j = Math.max(0, textLine(j, -1));
-      structural(j, 0);
+      const wholeLines = a.off === 0 && b.off >= lineLen(b.line);
+      let at = a.line, off = a.off;
+      if (wholeLines || isObj(blocks[a.line])) {
+        blocks.splice(a.line, b.line - a.line + 1, ...(keepLine ? [clean({ t: 'p', s: '' })] : []));
+        if (!blocks.length) blocks = [clean({ t: 'p', s: '' })];
+        at = Math.min(a.line, blocks.length - 1);
+        off = 0;
+        if (isObj(blocks[at])) { at = Math.max(0, textLine(at, -1)); off = 'end'; }
+      } else {
+        const first = blocks[a.line], last = blocks[b.line];
+        const tail = !isObj(last) ? sliceRuns(runsOf(last), b.line === a.line ? b.off : b.off) : [];
+        setRuns(first, [...sliceRuns(runsOf(first), 0, a.off), ...(b.line === a.line ? sliceRuns(runsOf(first), b.off) : tail)]);
+        if (b.line > a.line) blocks.splice(a.line + 1, b.line - a.line);
+      }
+      structural(at, off);
       showPicked();
-      return j;
+      return at;
     }
     root.addEventListener('pointerdown', (e) => {
-      const line = lineOf(e.target);
-      if (e.pointerType === 'mouse' && e.button === 0 && line != null && e.shiftKey) {
-        const from = picked ? picked[0] : lastIndex;
-        if (from !== line) { e.preventDefault(); pick(from, line); return; }
+      if (e.pointerType === 'mouse' && e.button !== 0) return;          // right-click keeps the selection (for its menu)
+      if (e.pointerType !== 'mouse') { if (picked) pick(null); return; }
+      readAll();
+      const p = pointFromXY(e.clientX, e.clientY);
+      if (e.shiftKey) {
+        // extend from where the cursor (or the current selection) is
+        let from = anchor;
+        if (!from) { const el = textEl(lastIndex); const c = el && caretOffset(el); from = { line: lastIndex, off: c ? c.start : 0 }; }
+        if (from.line !== p.line || picked) { e.preventDefault(); anchor = from; pickRange(from, p); return; }
       }
-      if (picked) pick(null);
-      dragFrom = e.pointerType === 'mouse' && e.button === 0 ? line : null;
+      if (picked) { picked = null; showPicked(); }
+      anchor = p;
+      dragging = true;
     });
     document.addEventListener('pointermove', (e) => {
-      if (dragFrom == null) return;
-      if (!(e.buttons & 1)) { dragFrom = null; return; }
-      const l = lineOf(document.elementFromPoint(e.clientX, e.clientY));
-      if (l != null && l !== dragFrom) pick(dragFrom, l);
-      else if (l === dragFrom && picked) pick(null);
+      if (!dragging) return;
+      if (!(e.buttons & 1)) { dragging = false; return; }
+      const p = pointFromXY(e.clientX, e.clientY);
+      if (p.line !== anchor.line) pickRange(anchor, p);
+      else if (picked) { picked = null; showPicked(); }     // back on the starting line: the normal selection takes over
     });
-    document.addEventListener('pointerup', () => { dragFrom = null; });
+    document.addEventListener('pointerup', () => {
+      if (!dragging) return;
+      dragging = false;
+      if (picked) getSelection().removeAllRanges();
+    });
     root.addEventListener('copy', (e) => {
       if (!picked) return;
       e.preventDefault();
@@ -1159,7 +1255,7 @@ const BodyEditor = (() => {
     return {
       pickAll() { readAll(); pick(0, blocks.length - 1); },
       clearPick() { if (picked) pick(null); },
-      pickedCount() { return picked ? picked[1] - picked[0] + 1 : 0; },
+      pickedCount() { return picked ? picked.b.line - picked.a.line + 1 : 0; },
       pickedText,
       deletePicked() { deletePicked(false); },
       // Paste text at the cursor (or over picked lines).
@@ -1173,7 +1269,7 @@ const BodyEditor = (() => {
       load(newBlocks) {
         blocks = newBlocks && newBlocks.length ? newBlocks.map(clean) : [clean({ t: 'p', s: '' })];
         lastIndex = 0;
-        if (picked) { picked = null; onPick && onPick(0); }
+        if (picked) { picked = null; anchor = null; showPicked(); }
         lastSel = null;
         render();
         hist = [{ ...snapshot(), kind: 'load' }];

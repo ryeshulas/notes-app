@@ -1506,7 +1506,7 @@ $('#text-cut').addEventListener('click', async () => {
 });
 $('#text-delete').addEventListener('click', () => body.deletePicked());
 $('#text-pick-done').addEventListener('click', () => body.clearPick());
-$('#text-select-all').addEventListener('click', () => body.pickAll());
+$('#text-select-all').addEventListener('click', () => { pickByButton = true; body.pickAll(); });
 $('#text-paste').addEventListener('click', async () => {
   try {
     const text = android?.readClipboard ? android.readClipboard() : await navigator.clipboard.readText();
@@ -1652,6 +1652,16 @@ $('#page').addEventListener('contextmenu', (e) => {
   const pt = ink.point(e);
   const b = ink.selBox;
   const inSel = state.mode === 'write' && ink.sel.length && b && pt[0] >= b[0] && pt[0] <= b[2] && pt[1] >= b[1] && pt[1] <= b[3];
+  // Right-click on text selected across lines
+  if (body.pickedCount() && e.target.closest?.('#note-body')) {
+    e.preventDefault();
+    showMenu(e.clientX, e.clientY, [
+      ['⧉ Copy', async () => { if (await writeClipboard(body.pickedText())) toast('Copied'); }],
+      ['✂ Cut', async () => { if (await writeClipboard(body.pickedText())) { body.deletePicked(); toast('Cut'); } }],
+      ['🗑 Delete', () => body.deletePicked(), 'danger'],
+    ]);
+    return;
+  }
   // Long-press / right-click on a picture in the typed text
   const bodyImg = e.target.closest?.('#note-body .body-img');
   if (bodyImg) {
@@ -1874,7 +1884,12 @@ $('#page').addEventListener('pointerdown', (e) => {
 }, { capture: true });
 // In Type mode, tapping below the text starts typing there. If there's a drawing, shape or
 // picture between the end of the text and the tap, the new text starts below it (at the tap).
+// (Not after a drag: letting go of the mouse past the end of the text after highlighting is not a tap.)
+let pageDown = null;
+$('#page').addEventListener('pointerdown', (e) => { pageDown = { x: e.clientX, y: e.clientY }; }, true);
 $('#page').addEventListener('click', (e) => {
+  const dragged = pageDown && Math.hypot(e.clientX - pageDown.x, e.clientY - pageDown.y) > 4;
+  if (dragged || body.pickedCount() || !getSelection().isCollapsed) return;
   if (state.mode === 'type' && (e.target.id === 'page' || e.target.id === 'note-body' || e.target.closest('#ink-wrap'))) typeBelow(e.clientY);
 });
 // Lowest point (screen px) of anything drawn that starts above screen position y, or null.
@@ -1974,8 +1989,10 @@ $('#ink-more').addEventListener('click', () => { ink.height += 500; ink.resize()
 const body = BodyEditor.create($('#note-body'), {
   onChange: () => editor.queueSave(),
   onPick: (n) => {
-    $('#text-pick-bar').classList.toggle('hidden', !n);
-    $('#text-pick-count').textContent = n === 1 ? '1 line selected' : `${n} lines selected`;
+    // With a mouse the keyboard (Ctrl+C / X) and right-click do the job, so the bar would only cover the text.
+    $('#text-pick-bar').classList.toggle('hidden', !n || (lastPointer === 'mouse' && !pickByButton));
+    pickByButton = false;
+    $('#text-pick-count').textContent = n === 1 ? 'Text selected' : `${n} lines selected`;
   },
   onSelectionStyle: (st) => showFormatState(st),
   fileURL: (id) => files.url(id),
@@ -1987,6 +2004,8 @@ const body = BodyEditor.create($('#note-body'), {
   onImageView: (file) => openViewer(file),
 });
 
+var lastPointer = 'mouse', pickByButton = false;   // var: used by onPick above before this line runs
+document.addEventListener('pointerdown', (e) => { lastPointer = e.pointerType; }, true);
 // ---- #tags ----
 // A tag is #word ending at a space or punctuation (so "#arm_freq=1" or "#https:" aren't tags). A line that
 // starts with "#" counts only if the whole line is tags, so commented-out settings and code aren't picked up.

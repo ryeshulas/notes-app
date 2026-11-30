@@ -2,6 +2,11 @@
 
 The version shows in the app under the folder menu. Each change gets a new number.
 
+## 0.39.0
+- **Selecting text with the mouse works across lines:** drag from anywhere in one line to anywhere in another (or Shift+click) and exactly that text is highlighted — no more stopping at the end of a line, which mostly affected imported notes where each line is separate. Ctrl+C / Ctrl+X / Delete / typing / pasting work on it, and right-click offers Copy, Cut and Delete. Ctrl+A still selects everything.
+- Fixed: letting go of the mouse past the end of the text after highlighting no longer jumps the cursor to the bottom of the note and loses the highlight.
+- With a mouse, the floating "Text" bar no longer appears over the highlighted text (it still appears for Select all and on touch screens).
+
 ## 0.38.1
 - The red ! for important notes is now in the tile's upper-right corner, like the pin; when a note is both, the ! sits to the left of the pin (grid and list view).
 
