@@ -157,6 +157,7 @@ const files = {
     if (!state.token) return null;
     try {
       const res = await fetch(`/api/files/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${state.token}` } });
+      this.lastStatus = res.status;
       if (!res.ok) return null;
       const blob = await res.blob();
       await idb.put('files', { id, blob, type: blob.type, pending: false });
@@ -2512,7 +2513,7 @@ async function attachFiles(list) {
   const blocks = [];
   for (const f of picked.filter((x) => x.size <= MAX_ATTACH)) {
     const id = uuid();
-    const type = f.type || 'application/octet-stream';
+    const type = fileType({ name: f.name, type: f.type });
     await files.put(id, new Blob([f], { type }));
     blocks.push({ t: 'file', file: id, name: f.name || 'file', size: f.size, type });
   }
@@ -2531,23 +2532,62 @@ function chooseFiles(accept, multiple, then) {
 }
 $('#attach-btn').addEventListener('pointerdown', (e) => e.preventDefault());
 $('#attach-btn').addEventListener('click', () => chooseFiles('', true, attachFiles));
-async function openAttachment(b, save) {
-  const url = await files.url(b.file);
-  if (!url) { alert('That file hasn\'t downloaded to this device yet. Try again when you\'re online.'); return; }
-  const blob = new Blob([await (await fetch(url)).blob()], { type: b.type || 'application/octet-stream' });
-  if (android) {
+// The file's type, worked out from its name when the device didn't say (common on phones).
+const EXT_TYPES = {
+  pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  odt: 'application/vnd.oasis.opendocument.text', ods: 'application/vnd.oasis.opendocument.spreadsheet', rtf: 'application/rtf',
+  txt: 'text/plain', md: 'text/markdown', csv: 'text/csv', json: 'application/json', xml: 'text/xml',
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', heic: 'image/heic', bmp: 'image/bmp', svg: 'image/svg+xml',
+  mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', aac: 'audio/aac',
+  mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska',
+  zip: 'application/zip', '7z': 'application/x-7z-compressed', rar: 'application/vnd.rar', apk: 'application/vnd.android.package-archive',
+};
+function fileType(b) {
+  const t = (b.type || '').toLowerCase();
+  if (t && t !== 'application/octet-stream') return t;
+  return EXT_TYPES[(b.name || '').split('.').pop().toLowerCase()] || 'application/octet-stream';
+}
+async function whyNotHere(id) {
+  const rec = await idb.get('files', id);
+  if (rec?.failed === 413) return 'This file was too big for the server when it was attached, so it never uploaded.';
+  if (rec?.failed) return 'The server didn\'t accept this file when it was attached (it may have been running an older version). Attach it again.';
+  if (!navigator.onLine) return 'This file isn\'t on this device yet. Try again when you\'re online.';
+  if (files.lastStatus === 404) return 'This file hasn\'t reached the server yet. Open this note on the device where you attached it (while online) so it can finish uploading.';
+  return 'Couldn\'t get this file from the server. Try again in a moment.';
+}
+// Hand a file to the Android app in pieces (big files don't fit through in one go).
+async function sendFileToApp(blob, name, type, open) {
+  if (!android.fileBegin) {        // older app: one piece
     const b64 = await blobToBase64(blob);
-    if (!save && android.openFile) android.openFile(b.name, blob.type, b64);
-    else android.saveFile(b.name, blob.type, b64);
+    if (open && android.openFile) android.openFile(name, type, b64);
+    else { android.saveFile(name, type, b64); if (open) toast('Saved to Downloads. Update the app (⟳ Check for app update) to open files directly.'); }
     return;
   }
+  android.fileBegin(name);
+  const CHUNK = 768 * 1024;         // multiple of 3, so each piece is whole base64
+  for (let i = 0; i < blob.size; i += CHUNK) android.fileAppend(await blobToBase64(blob.slice(i, i + CHUNK)));
+  android.fileFinish(type, !!open);
+}
+async function openAttachment(b, save) {
+  const type = fileType(b);
+  const touch = matchMedia('(pointer: coarse)').matches;
+  // On a laptop/desktop, viewable files open in a new tab — opened right away so it isn't blocked as a pop-up.
+  const tab = !android && !touch && !save && VIEWABLE.test(type) ? window.open('', '_blank') : null;
+  const url = await files.url(b.file);
+  if (!url) { tab?.close(); alert(await whyNotHere(b.file)); return; }
+  const blob = new Blob([await (await fetch(url)).blob()], { type });
+  if (android) { await sendFileToApp(blob, b.name, type, !save); return; }
   const u = URL.createObjectURL(blob);
-  if (!save && VIEWABLE.test(blob.type)) window.open(u, '_blank', 'noopener');
+  if (tab) tab.location = u;
   else {
+    // Phones' browsers can't show these inside the app, so they download it (Android then offers "Open").
     const a = document.createElement('a');
     a.href = u; a.download = b.name; document.body.append(a); a.click(); a.remove();
+    if (touch && !save) toast('Downloading… tap the download notification to open it');
   }
-  setTimeout(() => URL.revokeObjectURL(u), 60000);
+  setTimeout(() => URL.revokeObjectURL(u), 120000);
 }
 
 // ---- import a document (Word, text, PDF) as a new note ----

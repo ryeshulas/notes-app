@@ -2,6 +2,14 @@
 
 The version shows in the app under the folder menu. Each change gets a new number.
 
+## 0.39.1 (Android app 1.2.1)
+- Fixed opening attached files on phones:
+  - The file's type is worked out from its name when the phone didn't record one, so Android knows which app opens it (PDF viewer, Word, Excel…).
+  - In a phone's browser, tapping a file downloads it (Android then offers Open) instead of trying to show it in a tab, which doesn't work there.
+  - Android app 1.2.1 receives big files in pieces (large attachments could fail) and opens them straight in the matching app; if no app on the phone handles that kind of file, it saves it to Downloads and says so.
+  - If a file never reached the server, a message says why (still uploading from the other device, or rejected when attached) instead of nothing happening.
+- On the laptop, PDFs and pictures open in a new tab without being blocked as a pop-up.
+
 ## 0.39.0
 - **Selecting text with the mouse works across lines:** drag from anywhere in one line to anywhere in another (or Shift+click) and exactly that text is highlighted — no more stopping at the end of a line, which mostly affected imported notes where each line is separate. Ctrl+C / Ctrl+X / Delete / typing / pasting work on it, and right-click offers Copy, Cut and Delete. Ctrl+A still selects everything.
 - Fixed: letting go of the mouse past the end of the text after highlighting no longer jumps the cursor to the bottom of the note and loses the highlight.

@@ -120,6 +120,25 @@ class Bridge(private val act: MainActivity) {
     /** Open Google's document scanner. Pages arrive via window.androidScanPage, then {pages: n} or {error}. */
     @JavascriptInterface fun scanDocument(callbackId: String) = act.startScan(callbackId)
 
+    // A file arriving in pieces: fileBegin(name), fileAppend(base64) ..., fileFinish(mime, open)
+    private var incoming: java.io.File? = null
+    private var incomingName = "file"
+    @JavascriptInterface fun fileBegin(name: String) {
+        val dir = java.io.File(act.cacheDir, "shared").apply { mkdirs() }
+        dir.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 24 * 3600 * 1000) it.delete() }
+        incomingName = name.replace(Regex("[\\/:*?\"<>|]"), "_").ifBlank { "file" }
+        incoming = java.io.File(dir, incomingName).also { it.writeBytes(ByteArray(0)) }
+    }
+    @JavascriptInterface fun fileAppend(base64: String) {
+        incoming?.appendBytes(Base64.decode(base64, Base64.DEFAULT))
+    }
+    /** open = show it in another app; otherwise save a copy to Downloads. */
+    @JavascriptInterface fun fileFinish(mime: String, open: Boolean) {
+        val f = incoming ?: return
+        incoming = null
+        if (open) act.openLocalFile(f, mime) else saveFile(incomingName, mime, Base64.encodeToString(f.readBytes(), Base64.NO_WRAP))
+    }
+
     /** Open an attached file in another app. */
     @JavascriptInterface fun openFile(name: String, mime: String, base64: String) = act.openFile(name, mime, base64)
 

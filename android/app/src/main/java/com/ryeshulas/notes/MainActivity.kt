@@ -244,15 +244,28 @@ class MainActivity : Activity() {
             val safe = name.replace(Regex("[\\/:*?\"<>|]"), "_").ifBlank { "file" }
             val f = File(dir, safe)
             f.writeBytes(Base64.decode(base64, Base64.DEFAULT))
-            val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
-            val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime.ifBlank { "application/octet-stream" })
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            runOnUiThread {
-                try { startActivity(Intent.createChooser(view, "Open with")) }
-                catch (e: Exception) { Toast.makeText(this, "No app on this device can open $name", Toast.LENGTH_LONG).show() }
-            }
+            openLocalFile(f, mime)
         } catch (e: Exception) {
             runOnUiThread { Toast.makeText(this, "Couldn't open the file: ${e.message}", Toast.LENGTH_LONG).show() }
+        }
+    }
+
+    /** Show a file (already in our cache) in the app that handles its type. */
+    fun openLocalFile(f: File, mime: String) {
+        val type = mime.ifBlank { "application/octet-stream" }
+        val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
+        val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, type)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        view.clipData = android.content.ClipData.newRawUri(f.name, uri)
+        runOnUiThread {
+            try { startActivity(view) }
+            catch (e: android.content.ActivityNotFoundException) {
+                // nothing installed opens this kind of file: keep a copy in Downloads instead
+                Bridge(this).saveFile(f.name, type, Base64.encodeToString(f.readBytes(), Base64.NO_WRAP))
+                Toast.makeText(this, "No app on this phone opens ${f.extension.uppercase()} files - saved it to Downloads", Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                Toast.makeText(this, "Couldn't open ${f.name}: ${e.message}", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
