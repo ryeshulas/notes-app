@@ -188,6 +188,17 @@ async function handleLogin(req, res) {
   send(res, 200, { token });
 }
 
+// Check the password again (unlocking a locked note on a device without fingerprint/PIN unlock).
+// Same limits on wrong guesses as signing in.
+async function handleVerifyPassword(req, res) {
+  const ip = clientIp(req);
+  if (tooManyAttempts(ip)) return send(res, 429, { error: 'Too many attempts. Try again in 15 minutes.' });
+  const body = await readJson(req);
+  const given = Buffer.from(sha256(String(body.password || '')), 'hex');
+  if (!crypto.timingSafeEqual(given, passwordHash)) { recordFailure(ip); return send(res, 401, { error: 'Wrong password' }); }
+  send(res, 200, { ok: true });
+}
+
 // --- version history ---
 // Before a note is overwritten, keep the old copy when the change comes from a different device,
 // when the note is deleted, or at most every 10 minutes while editing on one device.
@@ -454,6 +465,7 @@ const server = http.createServer(async (req, res) => {
       const token = authenticate(req);
       if (!token) return send(res, 401, { error: 'Not signed in' });
       if (pathname === '/api/sync' && req.method === 'POST') return await handleSync(req, res, token);
+      if (pathname === '/api/verify-password' && req.method === 'POST') return await handleVerifyPassword(req, res);
       if (pathname === '/api/versions' && req.method === 'GET') return handleVersions(req, res, new URL(req.url, 'http://localhost'));
       const vm = /^\/api\/versions\/(\d+)$/.exec(pathname);
       if (vm && req.method === 'GET') return handleGetVersion(req, res, Number(vm[1]));

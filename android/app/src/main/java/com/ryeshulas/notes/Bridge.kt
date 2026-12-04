@@ -139,6 +139,11 @@ class Bridge(private val act: MainActivity) {
         if (open) act.openLocalFile(f, mime) else saveFile(incomingName, mime, Base64.encodeToString(f.readBytes(), Base64.NO_WRAP))
     }
 
+    /** Unlock a locked note with the phone's fingerprint / PIN. Answers {ok} or {error}. */
+    @JavascriptInterface fun authenticate(title: String, callbackId: String) {
+        act.runOnUiThread { DeviceUnlock.start(act, title) { callback(callbackId, it) } }
+    }
+
     /** Open an attached file in another app. */
     @JavascriptInterface fun openFile(name: String, mime: String, base64: String) = act.openFile(name, mime, base64)
 

@@ -123,6 +123,7 @@
       <div id="note-menu" class="pick-menu note-menu hidden" role="menu">
         <button id="show-colors" class="short-only">🎨 Note color</button>
         <button id="ink-to-text">Aa Handwriting to text</button>
+        <button id="lock-note">🔒 Lock note</button>
         <button id="remind-note">⏰ Reminder…</button>
         <button id="paper-ruled">📄 Ruled lines</button>
         <button id="open-history">🕘 Version history</button>
@@ -263,6 +264,18 @@
     </div>
   </div>
   <div id="remind-banner" class="remind-banner hidden"></div>
+  <div id="unlock-pop" class="convert-pop unlock-pop hidden" role="dialog" aria-label="Unlock note">
+    <div class="convert-head">🔒 <span id="unlock-title">Locked note</span></div>
+    <div id="unlock-status" class="convert-status"></div>
+    <form id="unlock-form" class="unlock-form">
+      <input type="password" id="unlock-password" autocomplete="current-password" placeholder="Your notes password">
+      <div class="convert-actions">
+        <button type="button" id="unlock-device" class="hidden">Use fingerprint / PIN</button>
+        <button type="button" id="unlock-cancel">Cancel</button>
+        <button type="submit" class="primary">Unlock</button>
+      </div>
+    </form>
+  </div>
   <div id="viewer" class="viewer hidden" role="dialog" aria-label="Picture">
     <div id="viewer-stage" class="viewer-stage"><img id="viewer-img" alt="" draggable="false"></div>
     <div class="viewer-bar">

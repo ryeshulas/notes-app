@@ -718,3 +718,11 @@ body.viewing #pictext-pop { z-index: 95; }
 /* text selected across several lines */
 ::highlight(note-pick) { background-color: rgba(66, 133, 244, .35); }
 html.dark ::highlight(note-pick) { background-color: rgba(120, 170, 255, .45); }
+
+/* locked notes */
+.unlock-pop { top: 28%; bottom: auto; }
+.unlock-form input { width: 100%; box-sizing: border-box; font: inherit; font-size: 17px; padding: 10px; border-radius: 8px; border: 1px solid var(--line); margin: 6px 0; background: rgba(255,255,255,.8); color: var(--text); }
+html.dark .unlock-form input { background: rgba(255,255,255,.08); }
+.card.locked h3 { color: var(--text); }
+.lock-badge { font-size: 13px; }
+.card.locked .locked-note { font-size: 13px; color: var(--muted); margin: 6px 0 0; }

@@ -392,6 +392,7 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_SCAN) { handleScanResult(resultCode, data); return }
+        if (requestCode == DeviceUnlock.REQ_CONFIRM) { DeviceUnlock.onResult(resultCode == RESULT_OK); return }
         val cb = fileCallback ?: return
         fileCallback = null
         if (resultCode != RESULT_OK) { cb.onReceiveValue(null); return }

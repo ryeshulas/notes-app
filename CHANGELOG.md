@@ -2,6 +2,13 @@
 
 The version shows in the app under the folder menu. Each change gets a new number.
 
+## 0.40.0 (Android app 1.3.0)
+- **Locked notes:** ⋯ → 🔒 Lock note. A locked note's tile shows only its title and 🔒 (no text, handwriting or pictures), and search matches only its title. Opening it asks to unlock:
+  - Android app: the phone's own unlock — fingerprint or phone PIN.
+  - Browser: the device's own lock where available (e.g. Windows Hello fingerprint / PIN), otherwise the notes password. The notes password always works as a fallback.
+  - It locks again when you leave the note, or after a minute in the background. ⋯ → 🔓 Remove lock unlocks it for good.
+  - Note: this keeps the note private on screen; it isn't encrypted on the server.
+
 ## 0.39.1 (Android app 1.2.1)
 - Fixed opening attached files on phones:
   - The file's type is worked out from its name when the phone didn't record one, so Android knows which app opens it (PDF viewer, Word, Excel…).

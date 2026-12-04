@@ -530,6 +530,7 @@ function buildMatcher(query) {
 
 // Everything search looks at: title, typed text, handwriting and text in pictures.
 function searchText(n) {
+  if (n.data.locked) return n.data.title || '';        // locked: only the title is searchable
   const pics = [...(n.data.ink?.items || []).filter((it) => it.k === 'img').map((it) => it.file),
     ...(n.data.blocks || []).filter((b) => b.t === 'img').map((b) => b.file)];
   return `${n.data.title || ''}\n${n.data.text || ''}\n${inkText(n.id)}\n${pics.map(imgText).join('\n')}`;
@@ -608,6 +609,20 @@ function renderList() {
       if (n.data.important) { const imp = document.createElement('span'); imp.className = 'imp-badge'; imp.title = 'Important'; imp.textContent = '!'; flags.append(imp); }
       if (n.data.pinned) flags.append('📌');
       card.append(flags);
+    }
+    if (n.data.locked) {
+      // a locked note shows only its title
+      card.classList.add('locked');
+      const h = document.createElement('h3');
+      const lock = document.createElement('span'); lock.className = 'lock-badge'; lock.textContent = '🔒 ';
+      h.append(lock, n.data.title || 'Locked note');
+      const m = document.createElement('div'); m.className = 'meta'; m.textContent = noteDate(n.updated_at);
+      const p = document.createElement('p'); p.className = 'locked-note'; p.textContent = 'Locked';
+      card.append(h, m, p);
+      attachCardSelect(card, n);
+      if (!(state.view === 'trash' && !state.selecting)) card.addEventListener('click', (e) => { if (!(state.selecting || e.ctrlKey || e.metaKey || e.shiftKey)) openNote(n.id); });
+      grid.append(card);
+      continue;
     }
     const strokes = n.data.ink?.strokes || [];
     const h = document.createElement('h3');
@@ -2013,6 +2028,7 @@ document.addEventListener('pointerdown', (e) => { lastPointer = e.pointerType; }
 const TAG_RE = /(^|[^\w&#/])#([A-Za-z][\w-]{1,39})(?=$|[\s.,;!?)])/g;
 const tagCache = new WeakMap();
 function tagsOf(n) {
+  if (n.data.locked) return new Set();
   const hit = tagCache.get(n.data);
   if (hit) return hit;
   const out = new Set();
@@ -2037,7 +2053,7 @@ function showTag(tag) {
 }
 
 // ---- [[links to other notes]] ----
-const plainTitle = (n) => (n.data.title || (n.data.text || '').split('\n').find((l) => l.trim()) || '').trim().replace(/^([•◦▪☐☑]|\d+[.)])\s+/, '');
+const plainTitle = (n) => n.data.locked ? (n.data.title || 'Locked note') : (n.data.title || (n.data.text || '').split('\n').find((l) => l.trim()) || '').trim().replace(/^([•◦▪☐☑]|\d+[.)])\s+/, '');
 function findNoteByTitle(title) {
   const t = title.trim().toLowerCase();
   return notes().filter((n) => !n.deleted && plainTitle(n).toLowerCase() === t).sort((a, b) => b.updated_at - a.updated_at)[0] || null;
@@ -2923,6 +2939,119 @@ $('#show-colors').addEventListener('click', () => {
   $('#editor').classList.toggle('show-colors');
 });
 
+// ---- locked notes ----
+// A locked note shows only its title until it's unlocked: with the phone's fingerprint / PIN in the
+// Android app, Windows Hello (or the device's own lock) in a browser where available, or the notes password.
+// It locks again when you leave it, or when the app has been in the background for a minute.
+// (This keeps the note private on screen; it isn't encrypted on the server.)
+const unlocked = new Set();
+let unlockResolve = null;
+async function deviceUnlockAvailable() {
+  if (android?.authenticate) return true;
+  try { return !!(window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); } catch { return false; }
+}
+// Browser: the device's own lock (Windows Hello fingerprint / PIN, Touch ID…) through a passkey made for this.
+async function webDeviceUnlock() {
+  const rand = (n) => crypto.getRandomValues(new Uint8Array(n));
+  const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  const stored = localStorage.getItem('lockKey');
+  if (stored) {
+    await navigator.credentials.get({ publicKey: { challenge: rand(32), allowCredentials: [{ type: 'public-key', id: unb64(stored) }], userVerification: 'required', timeout: 60000 } });
+    return true;
+  }
+  const cred = await navigator.credentials.create({ publicKey: {
+    challenge: rand(32), rp: { name: 'Notes' }, user: { id: rand(16), name: 'notes-lock', displayName: 'Notes lock' },
+    pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+    authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' }, timeout: 60000,
+  } });
+  localStorage.setItem('lockKey', b64(cred.rawId));
+  return true;
+}
+async function tryDeviceUnlock(title) {
+  if (android?.authenticate) {
+    const r = await androidCall('authenticate', `Unlock "${title}"`);
+    if (r.ok) return 'ok';
+    return r.error === 'cancelled' ? 'cancelled' : r.error === 'no-lock' ? 'no-lock' : 'failed';
+  }
+  try { await webDeviceUnlock(); return 'ok'; } catch (err) { return err?.name === 'NotAllowedError' ? 'cancelled' : 'failed'; }
+}
+// Ask to unlock; resolves true when unlocked.
+async function unlockNote(n) {
+  const title = n.data.title || 'Locked note';
+  const device = await deviceUnlockAvailable();
+  if (device) {
+    const r = await tryDeviceUnlock(title);
+    if (r === 'ok') return true;
+    if (r === 'cancelled') { showUnlockDialog(title, true, 'Unlock with your fingerprint / PIN, or type your notes password.'); }
+    else showUnlockDialog(title, r !== 'no-lock', r === 'no-lock' ? 'This phone has no screen lock set up, so use your notes password.' : 'Fingerprint / PIN didn\'t work here. Type your notes password instead.');
+  } else showUnlockDialog(title, false, 'Type your notes password to unlock.');
+  return new Promise((resolve) => { unlockResolve = resolve; });
+}
+function showUnlockDialog(title, deviceButton, msg) {
+  $('#unlock-title').textContent = title;
+  $('#unlock-status').textContent = msg;
+  $('#unlock-password').value = '';
+  $('#unlock-device').classList.toggle('hidden', !deviceButton);
+  $('#unlock-pop').classList.remove('hidden');
+  if (!matchMedia('(pointer: coarse)').matches || !deviceButton) setTimeout(() => $('#unlock-password').focus(), 50);
+}
+function finishUnlock(ok) {
+  $('#unlock-pop').classList.add('hidden');
+  const r = unlockResolve;
+  unlockResolve = null;
+  r?.(ok);
+}
+$('#unlock-cancel').addEventListener('click', () => finishUnlock(false));
+$('#unlock-device').addEventListener('click', async () => {
+  const r = await tryDeviceUnlock($('#unlock-title').textContent);
+  if (r === 'ok') finishUnlock(true);
+  else if (r !== 'cancelled') $('#unlock-status').textContent = 'That didn\'t work. Type your notes password instead.';
+});
+$('#unlock-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const password = $('#unlock-password').value;
+  if (!password) return;
+  try {
+    const res = await fetch('/api/verify-password', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.token}` }, body: JSON.stringify({ password }) });
+    if (res.ok) { finishUnlock(true); return; }
+    $('#unlock-status').textContent = res.status === 429 ? 'Too many wrong tries. Wait 15 minutes.' : res.status === 401 && (await res.json().catch(() => ({}))).error === 'Wrong password' ? 'Wrong password.' : 'Couldn\'t check the password (are you online?).';
+  } catch { $('#unlock-status').textContent = 'Couldn\'t check the password (are you online?).'; }
+  $('#unlock-password').select();
+});
+// ⋯ → Lock note / Remove lock
+function showLockButton(locked) { $('#lock-note').textContent = locked ? '🔓 Remove lock' : '🔒 Lock note'; }
+$('#lock-note').addEventListener('click', async () => {
+  $('#note-menu').classList.add('hidden');
+  const n = getNote(state.openId);
+  if (!n) return;
+  if (!n.data.locked) {
+    // make sure it can be unlocked again on this device before locking (sets up Windows Hello etc. the first time)
+    if (!android && await deviceUnlockAvailable() && !localStorage.getItem('lockKey')) {
+      const r = await tryDeviceUnlock(n.data.title || 'this note');
+      if (r !== 'ok') toast('Fingerprint / PIN not set up here — the notes password will unlock it');
+    }
+    n.data = { ...n.data, locked: true };
+    unlocked.add(n.id);
+    toast('🔒 Locked — it locks when you leave the note');
+  } else {
+    const data = { ...n.data }; delete data.locked;
+    n.data = data;
+    toast('Lock removed');
+  }
+  showLockButton(!!n.data.locked);
+  editor.queueSave(0);
+});
+// Back in the app after a minute away: close an open locked note (it needs unlocking again).
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (Date.now() - hiddenAt < 60000) return;
+  unlocked.clear();
+  const n = state.openId && getNote(state.openId);
+  if (n?.data.locked) { closeEditor(); history.state?.note && history.back(); }
+});
+
 // Setting: move checked items to the bottom of their checklist.
 $('#checked-bottom').checked = localStorage.getItem('checkedToBottom') !== '0';
 $('#checked-bottom').addEventListener('change', (e) => localStorage.setItem('checkedToBottom', e.target.checked ? '1' : '0'));
@@ -3008,6 +3137,7 @@ const editor = {
     ink.load(d.ink);
     $('#editor').classList.remove('chrome-hidden', 'show-colors');
     showRemindChip(d.remind);
+    showLockButton(!!d.locked);
     applyPaper(d.bg);
     renderBacklinks();
     setMode(!(d.text || '').trim() && ((d.ink?.strokes?.length || 0) + (d.ink?.items?.length || 0)) ? 'write' : 'type');
@@ -3207,7 +3337,15 @@ $('#empty-delete').addEventListener('click', () => answerEmpty('delete'));
 $('#empty-save').addEventListener('click', () => answerEmpty('save'));
 $('#empty-keep-editing').addEventListener('click', () => answerEmpty('edit'));
 
-function openNote(id, { pushHistory = true, focus } = {}) {
+function openNote(id, opts = {}) {
+  const n = getNote(id);
+  if (n?.data.locked && !unlocked.has(id)) {
+    unlockNote(n).then((ok) => { if (ok) { unlocked.add(id); openNoteNow(id, opts); } });
+    return;
+  }
+  openNoteNow(id, opts);
+}
+function openNoteNow(id, { pushHistory = true, focus } = {}) {
   if (state.openId && state.openId !== id) editor.flush();
   state.openId = id;
   $('#editor').classList.remove('hidden');
@@ -3220,6 +3358,7 @@ function openNote(id, { pushHistory = true, focus } = {}) {
 
 function closeEditor(fromPopstate = false) {
   editor.flush();
+  if (state.openId) unlocked.delete(state.openId);     // leaving a locked note locks it again
   if (state.draft && state.draft.id === state.openId) state.draft = null;
   state.openId = null;
   $('#editor').classList.add('hidden');
@@ -3578,7 +3717,7 @@ function pushRecentSoon() {
       .sort((a, b) => (Number(!!b.data.pinned) - Number(!!a.data.pinned)) || (b.updated_at - a.updated_at))
       .slice(0, 5)
       .map((n) => {
-        const lines = (n.data.text || '').split('\n').map((l) => l.trim()).filter(Boolean);
+        const lines = n.data.locked ? [] : (n.data.text || '').split('\n').map((l) => l.trim()).filter(Boolean);
         const title = (n.data.title || '').trim() || lines.shift() || ((n.data.ink?.strokes?.length) ? 'Handwritten note' : 'Untitled');
         return { id: n.id, title: title.slice(0, 60), snip: (lines[0] || '').slice(0, 80) };
       });
@@ -3626,6 +3765,7 @@ async function openShared() {
 // Android back button: close whatever is open, one step at a time.
 window.androidBack = () => {
   const open = (sel) => { const el = $(sel); return el && !el.classList.contains('hidden'); };
+  if (open('#unlock-pop')) { finishUnlock(false); return true; }
   if (open('#pictext-pop')) { $('#pictext-pop').classList.add('hidden'); return true; }
   if (open('#viewer')) { closeViewer(); return true; }
   if (open('#empty-pop')) { answerEmpty('edit'); return true; }
