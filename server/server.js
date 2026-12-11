@@ -16,7 +16,8 @@ const MAX_BODY = 25 * 1024 * 1024; // ink-heavy syncs can be large
 const PAGE_SIZE = 500;
 // inktext: text read from a note's handwriting (by the Android app), used for search
 // imgtext: text read from a picture (by the Android app), used for search and "copy text"
-const KINDS = new Set(['note', 'folder', 'inktext', 'imgtext']);
+// seen: when a note was last opened (for the "Recently viewed" sort)
+const KINDS = new Set(['note', 'folder', 'inktext', 'imgtext', 'seen']);
 const APP_VERSION = (() => {
   try { return fs.readFileSync(path.join(__dirname, '..', 'VERSION'), 'utf8').trim(); } catch { return 'dev'; }
 })();

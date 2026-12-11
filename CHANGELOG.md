@@ -2,6 +2,9 @@
 
 The version shows in the app under the folder menu. Each change gets a new number.
 
+## 0.41.0
+- New sort option **Recently viewed:** the notes you opened most recently come first — on any of your devices, since when a note was last opened syncs. Notes you haven't opened yet follow, newest edit first. Opening a note doesn't change its "edited" date. (Pinned notes still stay in their own section at the top.)
+
 ## 0.40.0 (Android app 1.3.0)
 - **Locked notes:** ⋯ → 🔒 Lock note. A locked note's tile shows only its title and 🔒 (no text, handwriting or pictures), and search matches only its title. Opening it asks to unlock:
   - Android app: the phone's own unlock — fingerprint or phone PIN.

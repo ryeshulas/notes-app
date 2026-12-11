@@ -560,6 +560,8 @@ function visibleNotes() {
 const titleOf = (n) => (n.data.title || (n.data.text || '').split('\n').find((l) => l.trim()) || '').trim().toLowerCase();
 function compareNotes(a, b) {
   // Importance: important notes first, then the ones edited longest ago at the top
+  // Recently viewed: last opened first (on any device); notes never opened follow, newest edit first
+  if (state.sort === 'viewed') return (lastSeen(b.id) - lastSeen(a.id)) || (b.updated_at - a.updated_at);
   if (state.sort === 'importance') return (Number(!!b.data.important) - Number(!!a.data.important)) || (a.updated_at - b.updated_at);
   if (state.sort === 'created') return (b.data.created || b.updated_at) - (a.data.created || a.updated_at);
   if (state.sort === 'title') return titleOf(a).localeCompare(titleOf(b)) || (b.updated_at - a.updated_at);
@@ -3345,7 +3347,15 @@ function openNote(id, opts = {}) {
   }
   openNoteNow(id, opts);
 }
+// When each note was last opened, kept as a small synced record (the note itself isn't changed, so its
+// "edited" date stays the same).
+function lastSeen(id) { const r = state.records.get(keyOf('seen', id)); return r && !r.deleted ? r.data.at || 0 : 0; }
+function markSeen(id) {
+  if (!id || Date.now() - lastSeen(id) < 60000) return;      // at most once a minute per note
+  save('seen', id, { at: Date.now() }).then(() => { if (state.sort === 'viewed') renderList(); }).catch(() => {});
+}
 function openNoteNow(id, { pushHistory = true, focus } = {}) {
+  markSeen(id);
   if (state.openId && state.openId !== id) editor.flush();
   state.openId = id;
   $('#editor').classList.remove('hidden');
