@@ -2,6 +2,12 @@
 
 The version shows in the app under the folder menu. Each change gets a new number.
 
+## 0.44.0
+- **Bigger controls on phones and tablets** (note text stays the same size):
+  - On phones, the note title has its own full-width row under the buttons, with larger type so it's easy to tap and edit.
+  - Bigger buttons in the note's top bar, bigger color dots, and larger toolbars, list buttons and the round ✎ / 🎙 buttons.
+  - A new **Button size** setting in the folder menu (phones and tablets only): Normal, Large or Extra large. Phones start at Large.
+
 ## 0.43.0 (Android app 1.4.0, Chrome extension 1.1.0)
 - **Voice notes with text (Android app):**
   - A new 🎙 button above the ✎ button on the phone starts a new note titled "Voice note <date time>" and starts recording right away. Tap **Stop & save** when you're done.

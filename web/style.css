@@ -730,3 +730,24 @@ html.dark .unlock-form input { background: rgba(255,255,255,.08); }
 .card.locked h3 { color: var(--text); }
 .lock-badge { font-size: 13px; }
 .card.locked .locked-note { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+
+/* ---- phones and tablets: bigger controls (note text keeps its size) ---- */
+:root { --ui: 1; }
+@media (pointer: coarse) {
+  .editor-bar, #note-colors, .tools-head, #list-pane > .bar, .list-head, #sel-bar, .rec-bar { zoom: var(--ui); }
+  .fab { zoom: var(--ui); }
+  .editor-bar .icon-btn { width: 44px; height: 44px; }
+  #note-folder { min-height: 44px; }
+  #note-title { min-height: 44px; }
+  .swatch { width: 30px; height: 30px; }
+  #note-colors { gap: 10px; }
+}
+/* Phones: the title gets its own full-width row under the buttons, so it's easy to tap and read. */
+@media (pointer: coarse) and (max-width: 760px) {
+  .editor-bar { flex-wrap: wrap; row-gap: 6px; max-height: 160px; }
+  #note-title { order: 10; flex: 1 1 100%; font-size: 20px; min-height: 48px; padding: 8px 12px; }
+  #note-folder { flex: 1 1 0; min-width: 0; max-width: none; }
+  .list-opts { flex-wrap: wrap; }
+}
+.zoom-group { display: inline-flex; align-items: center; white-space: nowrap; }
+@media (pointer: coarse) { .sel-btn { white-space: nowrap; } }

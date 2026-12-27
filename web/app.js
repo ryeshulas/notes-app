@@ -1826,6 +1826,17 @@ function wideNotes() {
   const v = wideSetting();
   return v === '1' || (v === 'landscape' && innerWidth > innerHeight);
 }
+// Button size on touch screens (phones default to Large).
+function applyUiSize() {
+  const phone = matchMedia('(max-width: 760px)').matches;
+  const v = localStorage.getItem('uiSize') || (phone ? '1.15' : '1');
+  document.documentElement.style.setProperty('--ui', v);
+  $('#ui-size').value = v;
+}
+if (matchMedia('(pointer: coarse)').matches) $('.touch-setting').classList.remove('hidden');
+applyUiSize();
+$('#ui-size').addEventListener('change', (e) => { localStorage.setItem('uiSize', e.target.value); applyUiSize(); });
+
 $('#wide-notes').value = wideSetting();
 $('#wide-notes').addEventListener('change', (e) => {
   localStorage.setItem('wideNotes', e.target.value);

@@ -60,6 +60,13 @@
             <option value="1">Always wide</option>
           </select>
         </label>
+        <label class="setting touch-setting hidden" title="Size of buttons and controls on this phone or tablet (note text stays the same)">Button size
+          <select id="ui-size">
+            <option value="1">Normal</option>
+            <option value="1.15">Large</option>
+            <option value="1.3">Extra large</option>
+          </select>
+        </label>
         <button id="pin-menu" class="pin-menu" title="Keep the folder menu open">📌 Keep open</button>
         <span id="sync-status" class="sync" title="Sync status">●</span>
         <button id="logout" class="link">Sign out</button>
@@ -196,9 +203,7 @@
           <button id="ink-undo" class="tool big-icon" title="Undo (Ctrl+Z)" aria-label="Undo"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></svg></button>
           <button id="ink-more" class="tool" title="Add more drawing space">＋ space</button>
           <span class="sep"></span>
-          <button id="zoom-out" class="tool" title="Zoom out">−</button>
-          <button id="zoom-reset" class="tool zoom-level" title="Zoom (pinch with two fingers, or Ctrl + scroll)">100%</button>
-          <button id="zoom-in" class="tool" title="Zoom in">+</button>
+          <span class="zoom-group"><button id="zoom-out" class="tool" title="Zoom out">−</button><button id="zoom-reset" class="tool zoom-level" title="Zoom (pinch with two fingers, or Ctrl + scroll)">100%</button><button id="zoom-in" class="tool" title="Zoom in">+</button></span>
         </div>
           <div id="shape-bar" class="item-bar hidden">
             <span class="bar-title">Shape</span>
