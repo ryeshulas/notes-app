@@ -2,6 +2,9 @@
 
 The version shows in the app under the folder menu. Each change gets a new number.
 
+## Chrome extension 1.0.2
+- If the Notes address forwards somewhere else (like http → https), the extension now says which address to use, instead of signing itself out on every save.
+
 ## Chrome extension 1.0.1
 - Typing your address as `http://…` now connects over `https://` (needed behind Cloudflare). Home-network addresses (an IP address or `localhost`) stay as typed.
 

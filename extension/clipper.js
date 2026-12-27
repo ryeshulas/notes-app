@@ -41,6 +41,11 @@ const Clipper = (() => {
     } catch {
       throw new Error('Could not reach your Notes app. Check that it is online.');
     }
+    // A redirect (e.g. http → https) makes Chrome drop the sign-in, so the server answers "not signed in".
+    // Say where the address goes instead of signing out.
+    if (resp.redirected && new URL(resp.url).origin !== server) {
+      throw Object.assign(new Error(`Your address forwards to ${new URL(resp.url).origin}. Open Settings, disconnect, and connect with that address.`), { setup: true });
+    }
     if (resp.status === 401) {
       await chrome.storage.local.remove('token');
       throw Object.assign(new Error('Signed out of your Notes app. Connect again.'), { setup: true });
@@ -62,6 +67,9 @@ const Clipper = (() => {
       throw new Error('Could not reach that address. Check it, and that your Notes app is online.');
     }
     const data = await resp.json().catch(() => ({}));
+    if (resp.redirected && new URL(resp.url).origin !== server) {
+      throw new Error(`That address forwards to ${new URL(resp.url).origin}. Enter that address instead.`);
+    }
     if (!resp.ok || !data.token) throw new Error(data.error || `That address answered ${resp.status}. Is it your Notes app?`);
     await set({ server, token: data.token });
     return server;
