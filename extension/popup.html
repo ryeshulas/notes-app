@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Save to Notes</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="popup">
+  <h1><img src="icons/icon-48.png" alt="">Save to Notes</h1>
+
+  <div id="setup" class="hidden">
+    <p class="note">Connect this extension to your Notes app first.</p>
+    <button id="open-setup" class="primary">Connect to Notes</button>
+  </div>
+
+  <div id="main" class="hidden">
+    <label for="title">Title</label>
+    <input id="title" maxlength="200">
+    <label for="folder">Folder</label>
+    <select id="folder"><option value="">No folder</option></select>
+    <label for="comment">Your note (optional)</label>
+    <textarea id="comment" rows="2" placeholder="Why you're saving it…"></textarea>
+    <div class="buttons">
+      <button id="save-link" data-mode="link"><span class="big">🔗</span>Link<small>Title, link and summary</small></button>
+      <button id="save-page" data-mode="page"><span class="big">📄</span>Whole page<small>Article text, no ads</small></button>
+      <button id="save-selection" data-mode="selection" disabled><span class="big">✂️</span>Selection<small id="sel-hint">Select text first</small></button>
+      <button id="save-screenshot" data-mode="screenshot"><span class="big">📸</span>Screenshot<small>What's on screen</small></button>
+    </div>
+  </div>
+
+  <div id="status" class="status" role="status"></div>
+  <div class="foot"><a href="#" id="open-notes">Open Notes</a><a href="#" id="settings">Settings</a></div>
+  <script src="clipper.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

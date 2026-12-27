@@ -3663,9 +3663,15 @@ async function init() {
   if (isPopout && params.get('note')) openNote(params.get('note'), { pushHistory: false });
   else if (params.has('new')) { history.replaceState(null, '', '/'); newNote(params.get('new')); }
   else if (params.has('open') && getNote(params.get('open'))) { history.replaceState(null, '', '/'); openNote(params.get('open')); }
+  // A note made elsewhere (e.g. saved by the Chrome extension) may only arrive with this first sync.
+  const openLater = params.has('open') && !getNote(params.get('open')) ? params.get('open') : null;
+  if (openLater) history.replaceState(null, '', '/');
 
   if (android) window.androidOpen();
-  sync().then(() => pruneLocalFiles()).catch(() => {});
+  sync().then(() => {
+    if (openLater && !state.openId && getNote(openLater)) openNote(openLater);
+    return pruneLocalFiles();
+  }).catch(() => {});
   checkForUpdate();
   setInterval(() => { sync(); checkForUpdate(); }, SYNC_INTERVAL);
 }
@@ -3761,6 +3767,52 @@ async function openShared() {
     ]);
     return;
   }
+  // A shared web link (Chrome → Share → Notes): save it as a web clip.
+  const link = !s.images?.length && sharedLink(s.text);
+  if (link) {
+    showMenu(innerWidth / 2 - 140, innerHeight / 3, [
+      ['🔗 Save the link', () => clipLink(link, s, 'link')],
+      ['📄 Save the link and the page\'s text', () => clipLink(link, s, 'page')],
+      ['📝 Plain note with the link', () => plainShared(s)],
+    ]);
+    return;
+  }
+  await plainShared(s);
+}
+
+// The shared text is just a web address (maybe with the page title in front of it, as some apps send).
+function sharedLink(text) {
+  const t = String(text || '').trim();
+  const m = /(https?:\/\/[^\s<>"]+)$/.exec(t);
+  if (!m) return null;
+  const before = t.slice(0, m.index).trim();
+  if (before.length > 300 || /https?:\/\//.test(before)) return null;
+  return m[1];
+}
+
+async function clipLink(url, s, mode) {
+  const folder = !['all', 'inbox', 'trash'].includes(state.view) ? state.view : null;
+  toast(mode === 'page' ? 'Getting the page…' : 'Saving the link…');
+  let res;
+  try {
+    res = await api('/api/clip', {
+      url, mode, fetch: true, folder, title: (s.title || '').trim(),
+      savedOn: new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }),
+    });
+  } catch (e) {
+    // Offline or the server couldn't help: keep the link anyway.
+    toast(e.status === 401 ? 'Not signed in, so saved the link only.' : 'Couldn\'t reach your Notes server, so saved the link only.');
+    await plainShared(s);
+    return;
+  }
+  const id = uuid();
+  await save('note', id, { ...res.data, created: Date.now() });
+  renderAll();
+  openNote(id);
+  if (res.warning) toast(res.warning);
+}
+
+async function plainShared(s) {
   newNote('text');
   if (s.title) { $('#note-title').value = s.title.slice(0, 200); }
   if (s.text) body.appendText(s.text);

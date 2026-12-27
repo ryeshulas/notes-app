@@ -9,6 +9,8 @@ and, later, a sideloaded Android app.
 | Path | What it is |
 | --- | --- |
 | `server/server.js` | Node server (no dependencies): sign-in, sync API, serves the web app. Data in SQLite at `/data/notes.db`. |
+| `server/clip.js` | Web clipping: turns a page, link, selection or screenshot into a note (uses Mozilla Readability, bundled in `server/vendor/`). |
+| `extension/` | Chrome extension (*Notes clipper*) for saving web pages as notes. |
 | `web/` | Web app. Works offline, installable from the browser. Notes pop out into their own windows. |
 | `Dockerfile`, `docker-compose.yml` | Container for the NAS. |
 | `.github/workflows/docker.yml` | Builds the image and publishes it to `ghcr.io/ryeshulas/notes-app` on every push to `main`. |
@@ -94,6 +96,19 @@ to be uninstalled and reinstalled to update (unsynced changes on that device wou
 
 To release a new app version, bump the number in `android/VERSION`; the workflow publishes a release named
 `android-vX.Y.Z`. Changes to the web app (`web/`) don't need a new APK.
+
+## Chrome extension: save web pages as notes
+
+1. Open **github.com/ryeshulas/notes-app/releases**, find **Chrome extension X.Y.Z**, download `notes-clipper-X.Y.Z.zip`,
+   and unzip it into a folder you'll keep (for example `Documents\Notes clipper`). Chrome loads it from there.
+2. In Chrome go to **chrome://extensions**, turn on **Developer mode** (top right), click **Load unpacked**, and choose that folder.
+3. The settings page opens. Enter your Notes address (the tunnel address) and your password, then **Connect**.
+   Chrome asks to let the extension reach that one address; choose **Allow**.
+4. Pin it: puzzle-piece icon in the toolbar → pin **Notes clipper**.
+
+Use the toolbar button, or right-click a page, link or selection. To update, unzip the new version over the same
+folder and click the ↻ on the extension's card in chrome://extensions. Chrome on Android doesn't run extensions;
+there, use **Share → Notes**, which offers to save the link or the link with the page's text.
 
 ## Backups
 

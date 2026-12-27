@@ -2,6 +2,13 @@
 
 The version shows in the app under the folder menu. Each change gets a new number.
 
+## 0.42.0 (Chrome extension 1.0.0)
+- **Save web pages as notes.**
+  - **Chrome on the laptop:** a new *Notes clipper* extension (in `extension/`). Click its toolbar button to save the **link** (title, link, the page's summary and picture), the **whole page** (the article's text, headings, lists, tables and pictures, without ads and menus), a **text selection**, or a **screenshot**. You can pick the folder, change the title and add your own note first. Right-click a page, link or selection for the same options. Shortcuts: Alt+Shift+N opens the save window, Alt+Shift+S saves the whole page.
+  - **Phone and tablet:** in Chrome, Share → Notes on a page now asks: 🔗 Save the link, 📄 Save the link and the page's text, or 📝 Plain note with the link. Your Notes server reads the page for its title, summary and text. With no connection it saves the link alone.
+  - Each saved page starts with its link and a "Saved from … on …" line.
+- Opening a note by its link (`?open=`) now also works for a note that hasn't reached this device yet.
+
 ## 0.41.0
 - New sort option **Recently viewed:** the notes you opened most recently come first — on any of your devices, since when a note was last opened syncs. Notes you haven't opened yet follow, newest edit first. Opening a note doesn't change its "edited" date. (Pinned notes still stay in their own section at the top.)
 

@@ -7,6 +7,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
+const { buildClip } = require('./clip.js');
 
 const PORT = Number(process.env.PORT || 8080);
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
@@ -421,6 +422,41 @@ function handleGetFile(req, res, id) {
   fs.createReadStream(path.join(FILES_DIR, id)).pipe(res);
 }
 
+// --- web clipping (Chrome extension, Android share of a link) ---
+async function saveClipFile(id, type, buf) {
+  const tmp = path.join(FILES_DIR, `${id}.tmp`);
+  await fs.promises.writeFile(tmp, buf);
+  await fs.promises.rename(tmp, path.join(FILES_DIR, id));
+  q.addFile.run(id, type, buf.length, Date.now());
+}
+
+// Builds a note from a page. With "create" the note is saved straight away (the extension);
+// otherwise it is only returned, and the app saves it like any note it makes.
+async function handleClip(req, res, token) {
+  const body = await readJson(req);
+  const { data, warning } = await buildClip(body, { webDir: WEB_DIR, saveFile: saveClipFile });
+  let id = null;
+  if (body.create) {
+    id = crypto.randomUUID();
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const rev = (q.getRev.get()?.rev || 0) + 1;
+      q.upsert.run('note', id, JSON.stringify(data), Date.now(), 0, rev, token);
+      q.setRev.run(String(rev));
+      db.exec('COMMIT');
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+  }
+  send(res, 200, { id, data, warning });
+}
+
+// Folder names for the extension's folder picker.
+function handleFolders(req, res) {
+  const rows = db.prepare("SELECT id, data FROM records WHERE kind = 'folder' AND deleted = 0").all();
+  const folders = rows.map((r) => { const d = JSON.parse(r.data); return { id: r.id, name: String(d.name || ''), color: d.color || null }; })
+    .filter((f) => f.name).sort((a, b) => a.name.localeCompare(b.name));
+  send(res, 200, { folders });
+}
+
 // --- static files ---
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -466,6 +502,8 @@ const server = http.createServer(async (req, res) => {
       const token = authenticate(req);
       if (!token) return send(res, 401, { error: 'Not signed in' });
       if (pathname === '/api/sync' && req.method === 'POST') return await handleSync(req, res, token);
+      if (pathname === '/api/clip' && req.method === 'POST') return await handleClip(req, res, token);
+      if (pathname === '/api/folders' && req.method === 'GET') return handleFolders(req, res);
       if (pathname === '/api/verify-password' && req.method === 'POST') return await handleVerifyPassword(req, res);
       if (pathname === '/api/versions' && req.method === 'GET') return handleVersions(req, res, new URL(req.url, 'http://localhost'));
       const vm = /^\/api\/versions\/(\d+)$/.exec(pathname);

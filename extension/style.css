@@ -1,0 +1,28 @@
+:root { color-scheme: light dark; --bg: #fff; --fg: #1f1f1f; --muted: #6b6b6b; --line: #ddd; --accent: #1e5bd8; --ok: #2e7d32; --bad: #d32f2f; --btn: #f3f3f3; }
+@media (prefers-color-scheme: dark) { :root { --bg: #202124; --fg: #e8eaed; --muted: #9aa0a6; --line: #3c4043; --accent: #8ab4f8; --ok: #81c995; --bad: #f28b82; --btn: #2d2e31; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--fg); }
+.popup { width: 340px; padding: 14px; }
+.page { max-width: 460px; margin: 40px auto; padding: 0 20px; }
+h1 { font-size: 17px; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+h1 img { width: 22px; height: 22px; }
+label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+input, select, textarea { width: 100%; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; }
+textarea { resize: vertical; min-height: 44px; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+button { font: inherit; color: inherit; background: var(--btn); border: 1px solid var(--line); border-radius: 10px; padding: 10px 8px; cursor: pointer; text-align: left; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; }
+button .big { font-size: 18px; margin-right: 6px; }
+button small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
+button.primary { background: var(--accent); color: #fff; border-color: var(--accent); text-align: center; }
+@media (prefers-color-scheme: dark) { button.primary { color: #202124; } }
+.status { margin-top: 12px; min-height: 20px; font-size: 13px; }
+.status.ok { color: var(--ok); }
+.status.bad { color: var(--bad); }
+.status a { color: var(--accent); }
+.foot { margin-top: 12px; display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.foot a { color: var(--muted); }
+.hidden { display: none !important; }
+.note { color: var(--muted); font-size: 13px; }

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Notes clipper settings</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="page">
+  <h1><img src="icons/icon-48.png" alt="">Notes clipper</h1>
+  <p class="note">Connect to your Notes app so pages you save show up as notes on all your devices.</p>
+
+  <form id="connect">
+    <label for="server">Address of your Notes app</label>
+    <input id="server" placeholder="https://notes.example.com" autocomplete="url" required>
+    <label for="password">Notes password</label>
+    <input id="password" type="password" autocomplete="current-password" required>
+    <div class="buttons" style="grid-template-columns: 1fr"><button class="primary" type="submit">Connect</button></div>
+  </form>
+
+  <div id="connected" class="hidden">
+    <p>Connected to <b id="where"></b>.</p>
+    <p class="note">Click the Notes button in Chrome's toolbar (pin it from the puzzle-piece menu), or right-click a page, link or selection.
+      Shortcuts: <b>Alt+Shift+N</b> opens the save window, <b>Alt+Shift+S</b> saves the whole page. You can change them at chrome://extensions/shortcuts.</p>
+    <div class="buttons"><button id="disconnect">Disconnect</button></div>
+  </div>
+
+  <div id="status" class="status" role="status"></div>
+  <script src="clipper.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

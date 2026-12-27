@@ -1,0 +1,42 @@
+name: Package Chrome extension
+
+on:
+  push:
+    branches: [main]
+    paths: ["extension/**", ".github/workflows/extension.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version
+        run: echo "EXT_VERSION=$(jq -r .version extension/manifest.json)" >> "$GITHUB_ENV"
+
+      - name: Zip
+        run: |
+          mkdir -p dist
+          cd extension && zip -r -X "../dist/notes-clipper-${EXT_VERSION}.zip" . -x '.*'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notes-clipper-${{ env.EXT_VERSION }}
+          path: dist/*.zip
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="extension-v${EXT_VERSION}"
+          FILE="dist/notes-clipper-${EXT_VERSION}.zip"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$FILE" --clobber
+          else
+            gh release create "$TAG" "$FILE" --latest=false --title "Chrome extension ${EXT_VERSION}" \
+              --notes "Download the .zip, unzip it into a folder you'll keep, then in Chrome open chrome://extensions, turn on Developer mode and choose Load unpacked. See the README."
+          fi
