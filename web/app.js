@@ -1770,7 +1770,20 @@ function layoutPage() {
   $('#ink-wrap').style.width = wide ? `${drawW}px` : '';
   $('#backlinks').style.maxWidth = page.style.width;
   page.style.setProperty('--k', k.toFixed(4));
+  // Bigger typed text (Note text size setting). Handwriting and drawings are placed against the text at its
+  // normal size, so a note that has any, and Write mode, keep the normal size and everything stays lined up.
+  const ts = textScale();
+  const scaled = !printK && ts !== 1 && state.mode !== 'write' && !noteHasDrawing();
+  page.classList.toggle('text-scaled', scaled);
+  page.style.setProperty('--ts', `${scaled ? ts : 1}em`);
   ink.resize();
+}
+function textScale() {
+  const phone = touchScreen() && matchMedia('(max-width: 760px)').matches;
+  return parseFloat(localStorage.getItem('textSize') || (phone ? '1.15' : '1')) || 1;
+}
+function noteHasDrawing() {
+  try { return ink.strokes.length > 0 || canvasItems.items().length > 0; } catch { return false; }
 }
 const WIDE_MAX = 2400;
 
@@ -1826,16 +1839,17 @@ function wideNotes() {
   const v = wideSetting();
   return v === '1' || (v === 'landscape' && innerWidth > innerHeight);
 }
-// Button size on touch screens (phones default to Large).
+// Button size on touch screens (Button size setting).
 function applyUiSize() {
-  const phone = matchMedia('(max-width: 760px)').matches;
-  const v = localStorage.getItem('uiSize') || (phone ? '1.15' : '1');
+  const v = localStorage.getItem('uiSize') || '1';
   document.documentElement.style.setProperty('--ui', v);
   $('#ui-size').value = v;
 }
 if (matchMedia('(pointer: coarse)').matches) $('.touch-setting').classList.remove('hidden');
 applyUiSize();
 $('#ui-size').addEventListener('change', (e) => { localStorage.setItem('uiSize', e.target.value); applyUiSize(); });
+$('#text-size').value = String(textScale());
+$('#text-size').addEventListener('change', (e) => { localStorage.setItem('textSize', e.target.value); if (state.openId) layoutPage(); });
 
 $('#wide-notes').value = wideSetting();
 $('#wide-notes').addEventListener('change', (e) => {
@@ -1873,6 +1887,7 @@ function setMode(m) {
     body.clearPick();
     if (body.focused()) document.activeElement.blur();
   }
+  if (state.openId) layoutPage();
 }
 $('#mode-type').addEventListener('click', () => { setMode('type'); body.focusEnd(); });
 $('#mode-write').addEventListener('click', () => setMode('write'));

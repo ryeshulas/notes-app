@@ -2,6 +2,11 @@
 
 The version shows in the app under the folder menu. Each change gets a new number.
 
+## 0.45.0
+- **Note text size** setting in the folder menu: Normal, Large, Extra large or Huge, saved for each device. Phones start at Large.
+  - Applies to typed text in Type mode. Notes with handwriting or drawings, and Write mode, keep the normal size so writing stays lined up with the text.
+- The bigger buttons from 0.44.0 are now off by default (Button size: Normal). The setting is still there. The title keeps its own row on phones.
+
 ## 0.44.0
 - **Bigger controls on phones and tablets** (note text stays the same size):
   - On phones, the note title has its own full-width row under the buttons, with larger type so it's easy to tap and edit.
