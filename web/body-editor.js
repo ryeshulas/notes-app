@@ -301,7 +301,7 @@ const BodyEditor = (() => {
   }
 
   // ---------------------------------------------------------------- the editor
-  function create(root, { onChange, onSelectionStyle, onPick, fileURL, onTag, onNoteLink, onLinkQuery, checkedToBottom, onFile, onImageView, placeholder = 'Type here…' } = {}) {
+  function create(root, { onChange, onSelectionStyle, onPick, fileURL, onTag, onNoteLink, onLinkQuery, checkedToBottom, onFile, onImageView, onTranscribe, placeholder = 'Type here…' } = {}) {
     let blocks = [clean({ t: 'p', s: '' })];
     let lastIndex = 0;
     let lastSel = null;   // {a:{line,off}, f:{line,off}} — kept so toolbar controls work after focus moves
@@ -417,7 +417,19 @@ const BodyEditor = (() => {
       del.title = 'Delete this voice memo';
       del.textContent = '🗑';
       del.addEventListener('click', (e) => { e.stopPropagation(); if (confirm('Delete this voice memo?')) removeObject(i); });
-      box.append(label, audio, del);
+      box.append(label, audio);
+      if (onTranscribe && onTranscribe.available()) {
+        const tr = document.createElement('button');
+        tr.className = 'audio-tr';
+        tr.title = 'Turn this recording into text';
+        tr.dataset.file = b.file;
+        const busy = onTranscribe.busy(b.file);
+        tr.textContent = busy ? '⏳ Working…' : '📝 Text';
+        tr.disabled = busy;
+        tr.addEventListener('click', (e) => { e.stopPropagation(); onTranscribe.run(b.file, tr); });
+        box.append(tr);
+      }
+      box.append(del);
       line.append(box);
       return line;
     }
@@ -1329,6 +1341,20 @@ const BodyEditor = (() => {
         blocks.splice(at, 0, ...list);
         const next = at + list.length;
         if (!blocks[next] || isObj(blocks[next])) blocks.splice(next, 0, clean({ t: 'p', s: '' }));
+        structural(next, 0);
+      },
+      // Put lines of text right after a voice memo (its transcript); at the end if the memo is gone.
+      addTextAfterFile(file, text) {
+        readAll();
+        const add = String(text).split('\n').map((s) => clean({ t: 'p', s }));
+        let at = blocks.findIndex((b) => b.file === file);
+        if (at < 0) { this.appendText(text); return; }
+        at++;
+        // Use the empty line that usually follows the memo rather than pushing it down.
+        if (blocks[at] && blocks[at].t === 'p' && !blocks[at].s) blocks.splice(at, 1);
+        blocks.splice(at, 0, ...add);
+        const next = at + add.length;
+        if (!blocks[next] || isObj(blocks[next]) || blocks[next].s) blocks.splice(next, 0, clean({ t: 'p', s: '' }));
         structural(next, 0);
       },
       // Replace the "[[query" just typed with "[[Title]]".

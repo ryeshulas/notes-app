@@ -2006,6 +2006,7 @@ $('#ink-more').addEventListener('click', () => { ink.height += 500; ink.resize()
 // ---------------------------------------------------------------- editor
 const body = BodyEditor.create($('#note-body'), {
   onChange: () => editor.queueSave(),
+  onTranscribe: { available: () => canTranscribe(), busy: (file) => transcribing.has(file), run: (file) => transcribeMemo(file) },
   onPick: (n) => {
     // With a mouse the keyboard (Ctrl+C / X) and right-click do the job, so the bar would only cover the text.
     $('#text-pick-bar').classList.toggle('hidden', !n || (lastPointer === 'mouse' && !pickByButton));
@@ -2333,10 +2334,13 @@ async function fileBase64(id) {
   return { b64: await blobToBase64(blob), type: blob.type || 'image/jpeg' };
 }
 function androidCall(method, ...args) {
+  const onStatus = typeof args[args.length - 1] === 'function' ? args.pop() : null;
   return new Promise((resolve) => {
     const id = `${method}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const t = setTimeout(() => { androidHandlers.delete(id); resolve({ error: 'timed out' }); }, 180000);
-    androidHandlers.set(id, (r) => { if (r.status) return; clearTimeout(t); androidHandlers.delete(id); resolve(r); });
+    const expire = () => setTimeout(() => { androidHandlers.delete(id); resolve({ error: 'timed out' }); }, 180000);
+    let t = expire();
+    // Progress messages ({status}) keep a long job alive.
+    androidHandlers.set(id, (r) => { clearTimeout(t); if (r.status) { t = expire(); onStatus?.(r.status); return; } androidHandlers.delete(id); resolve(r); });
     android[method](...args, id);
   });
 }
@@ -2505,6 +2509,7 @@ async function startRecording() {
     setMode('type');
     body.insertObject({ t: 'audio', file: id, dur });
     editor.queueSave(0);
+    if (canTranscribe()) transcribeMemo(id, state.openId);
   };
   mr.start(1000);
   $('#rec-time').textContent = '0:00';
@@ -2515,6 +2520,58 @@ async function startRecording() {
     if (s >= 30 * 60) rec.mr?.stop();      // 30-minute limit
   }, 500);
 }
+// ---- voice memo → text (Android app: the phone's own speech recognition) ----
+const transcribing = new Set();
+const canTranscribe = () => !!android?.transcribe;
+function setTranscribeButtons(file, label, disabled) {
+  for (const b of document.querySelectorAll('.audio-tr')) if (b.dataset.file === file) { b.textContent = label; b.disabled = disabled; }
+}
+async function transcribeMemo(file, noteId = state.openId) {
+  if (!canTranscribe() || transcribing.has(file)) return;
+  transcribing.add(file);
+  setTranscribeButtons(file, '⏳ Working…', true);
+  toast('Turning the recording into text…');
+  let res;
+  try {
+    const url = await files.url(file);
+    if (!url) throw new Error(await whyNotHere(file));
+    const blob = await (await fetch(url)).blob();
+    const ext = /mp4|m4a|aac/.test(blob.type) ? 'm4a' : /ogg/.test(blob.type) ? 'ogg' : /mpeg/.test(blob.type) ? 'mp3' : /wav/.test(blob.type) ? 'wav' : 'webm';
+    await pushFileToApp(blob, `memo.${ext}`);
+    res = await androidCall('transcribe', (st) => { if (st === 'download') toast('Getting the speech model for this phone… (one time)'); });
+  } catch (e) { res = { error: e.message || String(e) }; }
+  transcribing.delete(file);
+  setTranscribeButtons(file, '📝 Text', false);
+  const text = (res.text || '').trim();
+  if (!text) { toast(res.error ? `Couldn't turn it into text: ${res.error}` : 'No speech was heard in that recording.'); return; }
+  if (state.openId === noteId) {
+    body.addTextAfterFile(file, text);
+    editor.queueSave(0);
+  } else {
+    // The note was closed meanwhile: add the text to the saved note.
+    const rec = getNote(noteId);
+    if (!rec) return;
+    const blocks = BodyEditor.blocksForNote(rec.data);
+    let at = blocks.findIndex((b) => b.file === file);
+    at = at < 0 ? blocks.length : at + 1;
+    blocks.splice(at, 0, ...text.split('\n').map((t) => ({ t: 'p', s: t, d: false, i: 0, r: null })));
+    await save('note', noteId, { ...rec.data, blocks, text: BodyEditor.textFromBlocks(blocks) });
+    renderList();
+  }
+  toast('Added the text below the recording');
+}
+
+// A new note that starts recording straight away (phone).
+function newVoiceNote() {
+  newNote('text');
+  const when = new Date().toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  $('#note-title').value = `Voice note ${when}`;
+  editor.queueSave(0);
+  setTimeout(startRecording, 150);
+}
+$('#voice-fab')?.addEventListener('click', newVoiceNote);
+if (canTranscribe()) $('#voice-fab')?.classList.remove('hidden');
+
 $('#voice-btn').addEventListener('pointerdown', (e) => e.preventDefault());
 $('#voice-btn').addEventListener('click', startRecording);
 $('#rec-stop').addEventListener('click', () => rec.mr?.stop());
@@ -2583,10 +2640,14 @@ async function sendFileToApp(blob, name, type, open) {
     else { android.saveFile(name, type, b64); if (open) toast('Saved to Downloads. Update the app (⟳ Check for app update) to open files directly.'); }
     return;
   }
+  await pushFileToApp(blob, name);
+  android.fileFinish(type, !!open);
+}
+// Hand a file to the Android app in pieces (big files don't fit through the bridge in one go).
+async function pushFileToApp(blob, name) {
   android.fileBegin(name);
   const CHUNK = 768 * 1024;         // multiple of 3, so each piece is whole base64
   for (let i = 0; i < blob.size; i += CHUNK) android.fileAppend(await blobToBase64(blob.slice(i, i + CHUNK)));
-  android.fileFinish(type, !!open);
 }
 async function openAttachment(b, save) {
   const type = fileType(b);

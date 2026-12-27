@@ -17,6 +17,8 @@
 
     <queries>
         <intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent>
+        <!-- speech recognition (voice memo → text) -->
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
     </queries>
 
     <application

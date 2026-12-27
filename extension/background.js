@@ -23,7 +23,7 @@ function badge(tabId, text, color, title) {
   setTimeout(() => {
     chrome.action.setBadgeText({ text: '', tabId }).catch(() => {});
     chrome.action.setTitle({ title: 'Save to Notes', tabId }).catch(() => {});
-  }, text === '✓' ? 3000 : 8000);
+  }, text === '✓' && !String(title).startsWith('Saved, but') ? 3000 : 8000);
 }
 
 async function run(tab, mode, extra = {}) {
@@ -53,8 +53,17 @@ chrome.commands.onCommand.addListener((command, tab) => {
 // The popup hands the save to this worker so it finishes even if the popup closes.
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg?.type !== 'save') return false;
+  badge(msg.tabId, '…', '#757575');
   chrome.tabs.get(msg.tabId).then((tab) => Clipper.save(tab, msg.mode, msg.extra || {}))
-    .then((res) => { badge(msg.tabId, '✓', '#2e7d32', 'Saved to Notes'); reply({ ok: true, id: res.id, server: res.server, warning: res.warning }); })
-    .catch((e) => reply({ ok: false, error: e.message, setup: !!e.setup }));
+    .then((res) => {
+      if (res.warning) badge(msg.tabId, '✓', '#e67700', `Saved, but: ${res.warning}`);
+      else badge(msg.tabId, '✓', '#2e7d32', 'Saved to Notes');
+      try { reply({ ok: true, id: res.id, server: res.server, warning: res.warning }); } catch { /* popup closed */ }
+    })
+    .catch((e) => {
+      badge(msg.tabId, '!', '#d32f2f', `Not saved: ${e.message}`);
+      if (e.setup) chrome.runtime.openOptionsPage?.();
+      try { reply({ ok: false, error: e.message, setup: !!e.setup }); } catch { /* popup closed */ }
+    });
   return true;
 });

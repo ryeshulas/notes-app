@@ -2,6 +2,14 @@
 
 The version shows in the app under the folder menu. Each change gets a new number.
 
+## 0.43.0 (Android app 1.4.0, Chrome extension 1.1.0)
+- **Voice notes with text (Android app):**
+  - A new 🎙 button above the ✎ button on the phone starts a new note titled "Voice note <date time>" and starts recording right away. Tap **Stop & save** when you're done.
+  - After a recording stops, the app turns it into text and puts it right below the recording, where you can edit it and search it. It uses the phone's own speech recognition, on the phone itself when it can (private, works offline).
+  - Older voice memos get a **📝 Text** button to turn them into text too.
+  - The 🎙 mic button inside a note works the same way. In a web browser, voice memos still record but aren't turned into text.
+- **Chrome extension 1.1.0:** the save window closes as soon as you choose how to save. The toolbar button shows the result: a green ✓ when saved, an orange ✓ when saved with a note (hover to read it), and a red ! when not saved (hover for why).
+
 ## Chrome extension 1.0.2
 - If the Notes address forwards somewhere else (like http → https), the extension now says which address to use, instead of signing itself out on every save.
 

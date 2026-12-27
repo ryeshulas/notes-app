@@ -139,6 +139,15 @@ class Bridge(private val act: MainActivity) {
         if (open) act.openLocalFile(f, mime) else saveFile(incomingName, mime, Base64.encodeToString(f.readBytes(), Base64.NO_WRAP))
     }
 
+    /** Turn the file just sent with fileBegin/fileAppend (a voice memo) into text. Answers {text} or {error}. */
+    @JavascriptInterface fun transcribe(callbackId: String) {
+        val f = incoming ?: run { callback(callbackId, JSONObject().put("error", "no recording received")); return }
+        incoming = null
+        Transcriber.run(act, f,
+            status = { st -> callback(callbackId, JSONObject().put("status", st)) },
+            done = { result -> callback(callbackId, result) })
+    }
+
     /** Unlock a locked note with the phone's fingerprint / PIN. Answers {ok} or {error}. */
     @JavascriptInterface fun authenticate(title: String, callbackId: String) {
         act.runOnUiThread { DeviceUnlock.start(act, title) { callback(callbackId, it) } }

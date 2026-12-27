@@ -57,26 +57,15 @@ async function init() {
   for (const b of document.querySelectorAll('.buttons button')) b.addEventListener('click', () => save(b.dataset.mode));
 }
 
-async function save(mode) {
-  for (const b of document.querySelectorAll('.buttons button')) b.dataset.was = b.disabled, b.disabled = true;
-  status(mode === 'page' ? 'Saving the page…' : 'Saving…');
+function save(mode) {
+  // The background worker does the saving and shows the result on the toolbar button
+  // (✓ saved, ! not saved — hover it for why), so the window can close straight away.
   const title = $('#title').dataset.edited ? $('#title').value.trim() : '';
-  const res = await chrome.runtime.sendMessage({
+  chrome.runtime.sendMessage({
     type: 'save', tabId: tab.id, mode,
     extra: { title, comment: $('#comment').value, folder: $('#folder').value },
-  });
-  if (res?.ok) {
-    const el = status(res.warning ? `Saved. ${res.warning} ` : 'Saved to Notes ✓ ', res.warning ? '' : 'ok');
-    const a = document.createElement('a');
-    a.href = '#'; a.textContent = 'Open the note';
-    a.onclick = (e) => { e.preventDefault(); chrome.tabs.create({ url: `${res.server}/?open=${encodeURIComponent(res.id)}` }); };
-    el.appendChild(a);
-    $('#comment').value = '';
-  } else {
-    status(res?.error || 'Not saved.', 'bad');
-    if (res?.setup) { $('#main').classList.add('hidden'); $('#setup').classList.remove('hidden'); $('#open-setup').onclick = () => chrome.runtime.openOptionsPage(); }
-  }
-  for (const b of document.querySelectorAll('.buttons button')) b.disabled = b.dataset.was === 'true';
+  }).catch(() => {});
+  setTimeout(() => window.close(), 50);
 }
 
 init();
