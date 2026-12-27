@@ -2,6 +2,9 @@
 
 The version shows in the app under the folder menu. Each change gets a new number.
 
+## Chrome extension 1.0.1
+- Typing your address as `http://…` now connects over `https://` (needed behind Cloudflare). Home-network addresses (an IP address or `localhost`) stay as typed.
+
 ## 0.42.0 (Chrome extension 1.0.0)
 - **Save web pages as notes.**
   - **Chrome on the laptop:** a new *Notes clipper* extension (in `extension/`). Click its toolbar button to save the **link** (title, link, the page's summary and picture), the **whole page** (the article's text, headings, lists, tables and pictures, without ads and menus), a **text selection**, or a **screenshot**. You can pick the folder, change the title and add your own note first. Right-click a page, link or selection for the same options. Shortcuts: Alt+Shift+N opens the save window, Alt+Shift+S saves the whole page.

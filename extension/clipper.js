@@ -21,6 +21,10 @@ const Clipper = (() => {
     if (!s) throw new Error('Enter the address of your Notes app.');
     if (!/^https?:\/\//i.test(s)) s = `https://${s}`;
     const u = new URL(s);
+    // Cloudflare and most hosts redirect http to https, which breaks signing in; only addresses on the
+    // home network (an IP address, localhost or a name without dots) stay on plain http.
+    const local = /^(localhost|\d+\.\d+\.\d+\.\d+|\[.*\]|[^.]+)$/.test(u.hostname) || /\.(local|lan|home|internal)$/.test(u.hostname);
+    if (u.protocol === 'http:' && !local) u.protocol = 'https:';
     return `${u.protocol}//${u.host}`;
   }
 
