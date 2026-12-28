@@ -2,6 +2,13 @@
 
 The version shows in the app under the folder menu. Each change gets a new number.
 
+## 0.46.0
+- **Horizontal line across a note.** Two ways to add one:
+  - Type `---` on its own line and press Enter.
+  - Open the list menu (the bulleted-list button ▾) and choose **― Line across**.
+  - To remove one, press Backspace at the start of the line just below it, or tap its ✕. Undo brings it back.
+  - Note tiles show it as a dashed rule. Pages saved with the Chrome extension keep their dividing lines.
+
 ## 0.45.0
 - **Note text size** setting in the folder menu: Normal, Large, Extra large or Huge, saved for each device. Phones start at Large.
   - Applies to typed text in Type mode. Notes with handwriting or drawings, and Write mode, keep the normal size so writing stays lined up with the text.

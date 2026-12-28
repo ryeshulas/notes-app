@@ -5,9 +5,10 @@
 'use strict';
 
 const BodyEditor = (() => {
-  const TYPES = ['p', 'ul', 'ol', 'todo', 'img', 'audio', 'table', 'file'];
+  const TYPES = ['p', 'ul', 'ol', 'todo', 'img', 'audio', 'table', 'file', 'hr'];
   // Lines that are objects (picture, voice memo, table) rather than editable text.
-  const OBJ = new Set(['img', 'audio', 'table', 'file']);
+  const OBJ = new Set(['img', 'audio', 'table', 'file', 'hr']);
+  const HR_RE = /^\s*(-{3,}|_{3,}|—{2,}|={3,})\s*$/;   // typing --- (or ___ ——) on its own line makes a line across
   const isObj = (b) => !!b && OBJ.has(b.t);
   const fmtDur = (sec) => { sec = Math.round(sec || 0); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; };
   const IMG_SIZES = { s: 33, m: 66, l: 100 };
@@ -118,6 +119,7 @@ const BodyEditor = (() => {
       if (b.t === 'img') return '[image]';
       if (b.t === 'audio') return `[voice memo ${fmtDur(b.dur)}]`;
       if (b.t === 'file') return `[📎 ${b.name}]`;
+      if (b.t === 'hr') return '---';
       if (b.t === 'table') return [b.cols, ...b.rows].map((r) => r.join(' | ')).join('\n');
       return b.t === 'p' ? pad + b.s : `${pad}${lab[k]} ${b.s}`;
     }).join('\n').replace(/\s+$/, '');
@@ -125,6 +127,7 @@ const BodyEditor = (() => {
   function parseLine(line) {
     const indent = Math.min(MAX_INDENT, Math.floor((/^ */.exec(line)[0].length) / 2));
     const rest = line.replace(/^\s+/, '');
+    if (line === '---') return { t: 'hr', s: '', d: false, i: 0, r: null };
     let m;
     if ((m = /^[•◦▪\-*]\s+(.*)$/.exec(rest))) return { t: 'ul', s: m[1], d: false, i: indent, r: null };
     if ((m = /^\d+[.)]\s+(.*)$/.exec(rest))) return { t: 'ol', s: m[1], d: false, i: indent, r: null };
@@ -156,6 +159,7 @@ const BodyEditor = (() => {
       Object.assign(out, { s: '', r: null, i: 0, file: b.file, name: String(b.name || 'file').slice(0, 200),
         size: Number(b.size) || 0, type: typeof b.type === 'string' ? b.type.slice(0, 120) : 'application/octet-stream' });
     }
+    if (out.t === 'hr') Object.assign(out, { s: '', r: null, i: 0, d: false });
     if (out.t === 'table') {
       const cols = Array.isArray(b.cols) && b.cols.length ? b.cols.slice(0, 8).map((c) => String(c ?? '')) : ['', ''];
       const rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 2000)
@@ -347,6 +351,7 @@ const BodyEditor = (() => {
         if (b.t === 'audio') { root.append(renderAudio(b, i)); return; }
         if (b.t === 'table') { root.append(renderTable(b, i)); return; }
         if (b.t === 'file') { root.append(renderFile(b, i)); return; }
+        if (b.t === 'hr') { root.append(renderRule(b, i)); return; }
         const line = document.createElement('div');
         line.className = `line t-${b.t}${b.t === 'todo' && b.d ? ' done' : ''}`;
         line.style.paddingLeft = `${(b.i || 0) * 1.6}em`;
@@ -453,6 +458,21 @@ const BodyEditor = (() => {
       if (n < 1024) return `${n} B`;
       if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
       return `${(n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0)} MB`;
+    }
+    // A horizontal line across the note. ✕ (or Backspace on the line below) removes it.
+    function renderRule(b, i) {
+      const line = document.createElement('div');
+      line.className = 'line t-hr';
+      line.contentEditable = 'false';
+      const hr = document.createElement('hr');
+      const del = document.createElement('button');
+      del.className = 'hr-del';
+      del.title = 'Remove this line';
+      del.setAttribute('aria-label', 'Remove this line');
+      del.textContent = '✕';
+      del.addEventListener('click', (e) => { e.stopPropagation(); removeObject(i); });
+      line.append(hr, del);
+      return line;
     }
     function renderFile(b, i) {
       const line = document.createElement('div');
@@ -765,6 +785,10 @@ const BodyEditor = (() => {
       let pos = caretOffset(el)?.start ?? blocks[i].s.length;
       const b = blocks[i];
       if (b.t !== 'p' && b.s === '') { if (b.i > 0) b.i--; else b.t = 'p'; return structural(i, 0); }
+      if (b.t === 'p' && HR_RE.test(b.s)) {
+        blocks.splice(i, 1, clean({ t: 'hr' }), clean({ t: 'p', s: '' }));
+        return structural(i + 1, 0);
+      }
       const removed = promoteToList(i);
       if (removed !== null) pos = Math.max(0, pos - removed);
       const runs = runsOf(b);
@@ -781,6 +805,7 @@ const BodyEditor = (() => {
       if (b.i > 0) { b.i--; return structural(i, 0); }
       if (b.t !== 'p') { b.t = 'p'; b.d = false; return structural(i, 0); }
       if (i === 0) return;
+      if (blocks[i - 1].t === 'hr') { blocks.splice(i - 1, 1); return structural(i - 1, 0); }
       if (isObj(blocks[i - 1])) {
         // an empty line right after a picture is removed; otherwise just hop above the picture
         if (!b.s) { blocks.splice(i, 1); render(); const up = textLine(i - 1, -1); if (up >= 0) focusLine(up, 'end'); changed(); }
@@ -1098,7 +1123,7 @@ const BodyEditor = (() => {
       const out = [];
       for (let k = picked.a.line; k <= picked.b.line; k++) {
         const b = blocks[k];
-        if (!b || ['img', 'audio', 'file'].includes(b.t)) continue;
+        if (!b || ['img', 'audio', 'file', 'hr'].includes(b.t)) continue;
         if (b.t === 'table') { out.push(b); continue; }
         const s0 = k === picked.a.line ? picked.a.off : 0, s1 = k === picked.b.line ? picked.b.off : lineLen(k);
         const piece = { ...b, r: null };

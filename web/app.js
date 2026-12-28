@@ -652,7 +652,7 @@ function renderList() {
     if (imgCount) m.textContent += ` · 🖼 ${imgCount}`;
     card.append(h, m);
     // Without a title the first line is the heading, so the preview starts after it.
-    const plain = (n.data.text || '').replace(/^\[image\]$/gm, '🖼');
+    const plain = (n.data.text || '').replace(/^\[image\]$/gm, '🖼').replace(/^---$/gm, '──────────');
     const preview = n.data.title ? plain : plain.split('\n').slice(1).join('\n').trim();
     if (preview) { const p = document.createElement('p'); p.textContent = preview; card.append(p); }
     if (strokes.length || canvasItems.length) card.append(thumbnail(strokes, canvasItems));
@@ -3285,6 +3285,13 @@ document.querySelectorAll('#list-pop [data-line]').forEach((b) => {
     if (b.dataset.line === 'p') { if (cur && cur !== 'p') body.setType(cur); }   // choosing the current type again turns it off
     else if (b.dataset.line !== cur) body.setType(b.dataset.line);
   });
+});
+$('#list-pop [data-insert="hr"]').addEventListener('pointerdown', (e) => e.preventDefault());
+$('#list-pop [data-insert="hr"]').addEventListener('click', () => {
+  $('#list-pop').classList.add('hidden');
+  setMode('type');
+  body.insertObject({ t: 'hr' });
+  editor.queueSave(0);
 });
 document.addEventListener('pointerdown', (e) => {
   if (!e.target.closest('#list-pop, #list-menu-btn')) $('#list-pop').classList.add('hidden');

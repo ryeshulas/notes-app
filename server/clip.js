@@ -226,7 +226,7 @@ function htmlToBlocks(html, baseUrl) {
     const block = BLOCK.has(tag);
     const heading = /^h[1-6]$/.test(tag);
     if (block) flush();
-    if (tag === 'hr') return;
+    if (tag === 'hr') { blocks.push({ t: 'hr', s: '', d: false, i: 0, r: null, gap: true }); return; }
     const added = [];
     const setStyle = (k, v) => { if (!(k in style)) { style[k] = v; added.push(k); } };
     if (heading || tag === 'dt') setStyle('b', true);

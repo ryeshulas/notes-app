@@ -749,3 +749,11 @@ html.dark .unlock-form input { background: rgba(255,255,255,.08); }
 
 /* Note text size setting: bigger typed text (only while there's no handwriting to keep lined up) */
 .page.text-scaled .note-body { font-size: var(--ts, 1em); }
+
+/* Horizontal line across a note */
+.note-body .line.t-hr { position: relative; padding: .55em 0; cursor: default; align-items: center; }
+.line.t-hr hr { flex: 1 1 auto; width: 100%; border: 0; border-top: 2px solid currentColor; opacity: .35; margin: 0; }
+.hr-del { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; padding: 0;
+  border-radius: 50%; font-size: 12px; line-height: 1; opacity: 0; background: var(--panel); border: 1px solid var(--line, #ccc); }
+.line.t-hr:hover .hr-del, .hr-del:focus { opacity: .85; }
+@media (pointer: coarse) { .hr-del { opacity: .55; } }
