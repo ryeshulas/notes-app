@@ -557,6 +557,15 @@ const BodyEditor = (() => {
         if (r < 0) blocks[i].cols[c] = v; else blocks[i].rows[r][c] = v;
         changed('typing');
       });
+      // A cell holds one line: pasted line breaks become spaces.
+      table.addEventListener('paste', (e) => {
+        const el = e.target.closest('.cell');
+        if (!el) return;
+        const text = e.clipboardData.getData('text/plain');
+        if (!text) return;
+        e.preventDefault();
+        document.execCommand('insertText', false, /[\r\n]/.test(text) ? text.replace(/\s*[\r\n]+\s*/g, ' ').trim() : text);
+      });
       table.addEventListener('keydown', (e) => {
         const el = e.target.closest('.cell');
         if (!el) return;
@@ -1160,6 +1169,9 @@ const BodyEditor = (() => {
     }
     root.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;          // right-click keeps the selection (for its menu)
+      // Table cells (and other boxes with their own text) use the browser's normal selection, so
+      // copy, cut and paste work inside them; the line-to-line highlighting stays out of the way.
+      if (!e.target.closest?.('.txt')) { if (picked) pick(null); anchor = null; dragging = false; return; }
       if (e.pointerType !== 'mouse') { if (picked) pick(null); return; }
       readAll();
       const p = pointFromXY(e.clientX, e.clientY);
@@ -1205,6 +1217,8 @@ const BodyEditor = (() => {
       if (picked) {
         const k = e.key.toLowerCase();
         if (modKey && (k === 'c' || k === 'x' || k === 'v')) return;     // copy / cut / paste events handle these
+        if (e.key === 'Delete' && e.shiftKey) { e.preventDefault(); document.execCommand('cut'); return; }   // Shift+Delete = cut
+        if (e.key === 'Insert' && (e.ctrlKey || e.shiftKey)) return;      // Ctrl+Insert copy, Shift+Insert paste
         if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); deletePicked(false); return; }
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); pick(null); return; }
         if (e.key.length === 1 && !modKey) {      // typing replaces the picked lines

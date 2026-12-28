@@ -2,6 +2,14 @@
 
 The version shows in the app under the folder menu. Each change gets a new number.
 
+## 0.46.1
+- Cut, copy and paste fixes:
+  - **After copying a drawing**, text you copy afterwards (from the note or any other app) now pastes as text. Before, Ctrl+V kept pasting the old drawing, or nothing in Write mode.
+  - **Ctrl+V in Write mode** with text on the clipboard adds the text at the end of the note and switches to Type.
+  - Text highlighted before switching to Write mode no longer gets pasted over.
+  - **Shift+Delete** now cuts highlighted lines (it used to delete them without copying).
+  - Pasting several lines into a **table cell** puts them on one line instead of squeezing line breaks into the cell.
+
 ## 0.46.0
 - **Horizontal line across a note.** Two ways to add one:
   - Type `---` on its own line and press Enter.

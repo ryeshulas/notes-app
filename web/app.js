@@ -1555,6 +1555,7 @@ function itemBox(it) {
   return [it.x, it.y, it.x + (it.w || 200), it.y + (it.h || (it.size || 28) * 1.5)];
 }
 // Copy (or cut) the lasso selection, or else the selected shape/picture/label. Returns false if nothing was selected.
+const DRAWING_MARK = '[drawing copied in Notes]';
 function copyDrawing(cut) {
   let clip = null;
   if (ink.sel.length) {
@@ -1565,6 +1566,9 @@ function copyDrawing(cut) {
   }
   if (!clip) return false;
   inkClip.set({ ...clip, from: state.openId });
+  // Put a marker on the system clipboard too, so a later Ctrl+V knows the drawing is the newest thing
+  // copied (and text copied afterwards, from anywhere, pastes as text instead of the old drawing).
+  writeClipboard(DRAWING_MARK);
   pasteNudge = 0;
   if (cut) {
     if (ink.sel.length) $('#lasso-delete').click();
@@ -1640,8 +1644,25 @@ document.addEventListener('paste', (e) => {
     return;
   }
   if (inText) return;
+  // Text on the clipboard (copied after any drawing): add it as new lines at the end of the note.
+  const text = e.clipboardData?.getData('text/plain') || '';
+  if (text && text !== DRAWING_MARK) {
+    e.preventDefault();
+    setMode('type');
+    body.appendText(text);
+    editor.queueSave(0);
+    return;
+  }
   if (pasteDrawing(null)) e.preventDefault();
 });
+// The newest thing copied is a drawing: paste the drawing, even while typing (not the marker text).
+document.addEventListener('paste', (e) => {
+  if (!state.openId || e.clipboardData?.getData('text/plain') !== DRAWING_MARK) return;
+  if (e.target.closest?.('#note-title, #search, .cell')) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (!pasteDrawing(null)) toast('Nothing to paste');
+}, true);
 
 // Right-click (or long-press) menu on shapes, pictures, labels and lasso selections.
 function showMenu(x, y, entries) {
@@ -1886,6 +1907,8 @@ function setMode(m) {
     canvasItems.setMode(ink.tool === 'select' || ink.tool === 'text' ? ink.tool : 'pen');
     body.clearPick();
     if (body.focused()) document.activeElement.blur();
+    // Drop any text selection, so Ctrl+V in Write mode doesn't paste over highlighted text.
+    if (getSelection().anchorNode && $('#note-body').contains(getSelection().anchorNode)) getSelection().removeAllRanges();
   }
   if (state.openId) layoutPage();
 }
