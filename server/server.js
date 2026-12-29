@@ -457,6 +457,141 @@ function handleFolders(req, res) {
   send(res, 200, { folders });
 }
 
+// --- Pushover alerts for reminders ---
+// Keys come from the PUSHOVER_TOKEN / PUSHOVER_USER environment variables, or are entered in the app
+// (kept in the database). The server checks every 30 s and sends each reminder once, even when no
+// device has the app open.
+const getMeta = db.prepare('SELECT v FROM meta WHERE k = ?');
+const setMeta = db.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v');
+const delMeta = db.prepare('DELETE FROM meta WHERE k = ?');
+const metaJson = (k, d = null) => { try { return JSON.parse(getMeta.get(k)?.v ?? 'null') ?? d; } catch { return d; } };
+
+function pushoverConfig() {
+  const saved = metaJson('pushover', {});
+  const env = !!(process.env.PUSHOVER_TOKEN && process.env.PUSHOVER_USER);
+  return {
+    token: process.env.PUSHOVER_TOKEN || saved.token || '',
+    user: process.env.PUSHOVER_USER || saved.user || '',
+    fromEnv: env,
+    appAlerts: saved.appAlerts !== false,   // the Notes app's own phone notifications as well
+    highForImportant: saved.highForImportant !== false,
+  };
+}
+const mask = (s) => (s ? `${'•'.repeat(Math.max(0, s.length - 4))}${s.slice(-4)}` : '');
+
+async function sendPushover(msg) {
+  const cfg = pushoverConfig();
+  if (!cfg.token || !cfg.user) throw new Error('Pushover is not set up');
+  const body = new URLSearchParams({ token: cfg.token, user: cfg.user, ...Object.fromEntries(Object.entries(msg).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)])) });
+  let resp;
+  try {
+    resp = await fetch(process.env.PUSHOVER_API_URL || 'https://api.pushover.net/1/messages.json', { method: 'POST', body, signal: AbortSignal.timeout(15000) });
+  } catch {
+    throw Object.assign(new Error("Couldn't reach Pushover from your Notes server. Check its internet connection."), { status: 502 });
+  }
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok || data.status !== 1) {
+    const why = (data.errors || []).join('; ') || `Pushover answered ${resp.status}`;
+    throw Object.assign(new Error(why), { status: resp.status >= 400 && resp.status < 500 ? 400 : 502 });
+  }
+}
+
+// Remember the address people use (e.g. the Cloudflare tunnel), for the "Open note" link in alerts.
+function noteOrigin(req) {
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  if (!host || !host.includes('.') || /^\d+\.\d+\.\d+\.\d+(:\d+)?$/.test(host)) return;
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() || (req.socket.encrypted ? 'https' : 'http');
+  const origin = `${proto}://${host}`;
+  if (noteOrigin.last !== origin) { noteOrigin.last = origin; setMeta.run('origin', origin); }
+}
+
+const dueReminders = db.prepare(`SELECT id, data FROM records WHERE kind = 'note' AND deleted = 0
+  AND json_extract(data, '$.remind.at') IS NOT NULL AND json_extract(data, '$.remind.at') <= ?`);
+let checking = false;
+async function checkReminders() {
+  if (checking) return;
+  const cfg = pushoverConfig();
+  if (!cfg.token || !cfg.user) return;
+  checking = true;
+  try {
+    const now = Date.now();
+    const sent = metaJson('pushedReminders', {});
+    let changed = false;
+    for (const row of dueReminders.all(now)) {
+      const d = JSON.parse(row.data);
+      const at = d.remind?.at;
+      if (!at || sent[row.id] === at) continue;
+      // Long-overdue reminders (e.g. from before Pushover was set up) are skipped, not sent in a burst.
+      if (now - at > 6 * 60 * 60 * 1000) { sent[row.id] = at; changed = true; continue; }
+      const title = String(d.title || '').trim() || 'Note';
+      const lines = d.locked ? '🔒 Locked note' : String(d.text || '').replace(/^---$/gm, '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 6).join('\n').slice(0, 500);
+      const origin = getMeta.get('origin')?.v;
+      try {
+        await sendPushover({
+          title: `⏰ ${title}`.slice(0, 250),
+          message: lines || 'Reminder',
+          timestamp: Math.floor(at / 1000),
+          priority: cfg.highForImportant && d.important ? 1 : 0,
+          url: origin ? `${origin}/?open=${encodeURIComponent(row.id)}` : '',
+          url_title: origin ? 'Open the note' : '',
+        });
+        sent[row.id] = at;
+        changed = true;
+      } catch (e) {
+        console.error(`Pushover alert for a reminder failed: ${e.message}`);
+        if (e.status === 400) { sent[row.id] = at; changed = true; }   // bad keys etc.: don't retry every 30 s
+      }
+    }
+    // Forget notes that no longer have that reminder.
+    const live = new Set(dueReminders.all(Number.MAX_SAFE_INTEGER).map((r) => r.id));
+    for (const id of Object.keys(sent)) if (!live.has(id)) { delete sent[id]; changed = true; }
+    if (changed) setMeta.run('pushedReminders', JSON.stringify(sent));
+  } catch (e) {
+    console.error(`Reminder check failed: ${e.message}`);
+  } finally { checking = false; }
+}
+setInterval(checkReminders, 30 * 1000);
+
+async function handlePushover(req, res, pathname) {
+  if (req.method === 'GET') {
+    const cfg = pushoverConfig();
+    return send(res, 200, { configured: !!(cfg.token && cfg.user), fromEnv: cfg.fromEnv, user: mask(cfg.user), token: mask(cfg.token),
+      appAlerts: cfg.appAlerts, highForImportant: cfg.highForImportant });
+  }
+  if (pathname === '/api/pushover/test' && req.method === 'POST') {
+    const body = await readJson(req).catch(() => ({}));
+    // Test keys typed in the form before saving them, or the saved ones.
+    if (body.token && body.user) {
+      const saved = getMeta.get('pushover')?.v;
+      setMeta.run('pushover', JSON.stringify({ ...metaJson('pushover', {}), token: String(body.token).trim(), user: String(body.user).trim() }));
+      try { await sendPushover({ title: '✅ Notes', message: 'Pushover alerts for your note reminders are working.' }); }
+      finally { if (saved === undefined) delMeta.run('pushover'); else setMeta.run('pushover', saved); }
+    } else {
+      await sendPushover({ title: '✅ Notes', message: 'Pushover alerts for your note reminders are working.' });
+    }
+    return send(res, 200, { ok: true });
+  }
+  if (req.method === 'PUT') {
+    const body = await readJson(req);
+    const cur = metaJson('pushover', {});
+    const next = { ...cur };
+    if (typeof body.token === 'string' && body.token.trim()) next.token = body.token.trim();
+    if (typeof body.user === 'string' && body.user.trim()) next.user = body.user.trim();
+    if (typeof body.appAlerts === 'boolean') next.appAlerts = body.appAlerts;
+    if (typeof body.highForImportant === 'boolean') next.highForImportant = body.highForImportant;
+    if (body.remove) { delete next.token; delete next.user; }
+    setMeta.run('pushover', JSON.stringify(next));
+    // Reminders already due when alerts are turned on aren't sent all at once.
+    if (!cur.token && next.token) {
+      const sent = metaJson('pushedReminders', {});
+      for (const r of dueReminders.all(Date.now())) { const at = JSON.parse(r.data).remind?.at; if (at) sent[r.id] = at; }
+      setMeta.run('pushedReminders', JSON.stringify(sent));
+    }
+    return handlePushover({ method: 'GET' }, res, pathname);
+  }
+  send(res, 405, { error: 'Not allowed' });
+}
+
 // --- static files ---
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -502,6 +637,8 @@ const server = http.createServer(async (req, res) => {
       const token = authenticate(req);
       if (!token) return send(res, 401, { error: 'Not signed in' });
       if (pathname === '/api/sync' && req.method === 'POST') return await handleSync(req, res, token);
+      noteOrigin(req);
+      if (pathname === '/api/pushover' || pathname === '/api/pushover/test') return await handlePushover(req, res, pathname);
       if (pathname === '/api/clip' && req.method === 'POST') return await handleClip(req, res, token);
       if (pathname === '/api/folders' && req.method === 'GET') return handleFolders(req, res);
       if (pathname === '/api/verify-password' && req.method === 'POST') return await handleVerifyPassword(req, res);

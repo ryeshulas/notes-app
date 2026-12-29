@@ -75,6 +75,7 @@
             <option value="1.3">Extra large</option>
           </select>
         </label>
+        <button id="pushover-open" class="pin-menu side-link" title="Get reminder alerts through the Pushover app">🔔 Pushover alerts</button>
         <button id="pin-menu" class="pin-menu" title="Keep the folder menu open">📌 Keep open</button>
         <span id="sync-status" class="sync" title="Sync status">●</span>
         <button id="logout" class="link">Sign out</button>
@@ -280,6 +281,23 @@
     </div>
   </div>
   <div id="remind-banner" class="remind-banner hidden"></div>
+  <div id="pushover-pop" class="convert-pop remind-pop pushover-pop hidden" role="dialog" aria-label="Pushover alerts">
+    <div class="convert-head">🔔 Pushover alerts for reminders</div>
+    <p class="po-help">Your Notes server sends a Pushover alert when a reminder is due, even when no device has Notes open.
+      Find your <b>User Key</b> on pushover.net after you sign in. For the <b>API Token</b>, create an application there named "Notes".</p>
+    <p id="po-state" class="po-state"></p>
+    <label class="remind-when">User key <input id="po-user" autocomplete="off" spellcheck="false"></label>
+    <label class="remind-when">API token <input id="po-token" autocomplete="off" spellcheck="false"></label>
+    <label class="po-check"><input type="checkbox" id="po-important" checked> High priority for notes marked important (!)</label>
+    <label class="po-check"><input type="checkbox" id="po-app" checked> Also show the Notes app's own phone notification</label>
+    <p id="po-msg" class="po-msg" role="status"></p>
+    <div class="convert-actions">
+      <button id="po-remove" class="hidden">Turn off</button>
+      <button id="po-test">Send a test</button>
+      <button id="po-cancel">Close</button>
+      <button id="po-save" class="primary">Save</button>
+    </div>
+  </div>
   <div id="unlock-pop" class="convert-pop unlock-pop hidden" role="dialog" aria-label="Unlock note">
     <div class="convert-head">🔒 <span id="unlock-title">Locked note</span></div>
     <div id="unlock-status" class="convert-status"></div>

@@ -367,7 +367,7 @@ body.editor-full .editor-resize { display: none; }
     display: flex; position: fixed; top: 0; bottom: 0; left: 0; width: min(280px, 80vw); z-index: 10;
     transform: translateX(-105%); transition: transform .2s; box-shadow: 6px 0 24px rgba(0,0,0,.2); }
   #sidebar.open { transform: none !important; }
-  .pin-menu { display: none; }
+  .pin-menu:not(.side-link) { display: none; }
   #list-pane { padding: 0 12px 100px; }
   /* Phone: one note per row, like a list */
   .grid, .grid.list { grid-template-columns: 1fr; gap: 12px; }
@@ -757,3 +757,15 @@ html.dark .unlock-form input { background: rgba(255,255,255,.08); }
   border-radius: 50%; font-size: 12px; line-height: 1; opacity: 0; background: var(--panel); border: 1px solid var(--line, #ccc); }
 .line.t-hr:hover .hr-del, .hr-del:focus { opacity: .85; }
 @media (pointer: coarse) { .hr-del { opacity: .55; } }
+
+/* Pushover settings */
+.pushover-pop { max-width: 440px; }
+.po-help { font-size: .88em; opacity: .8; margin: 6px 0 8px; line-height: 1.4; }
+.po-state { font-size: .9em; margin: 4px 0; }
+.po-state.on { color: #2e7d32; }
+.po-check { display: flex; align-items: center; gap: 8px; font-size: .9em; margin: 8px 0; }
+.po-msg { font-size: .9em; min-height: 1.2em; margin: 6px 0 0; }
+.po-msg.bad { color: #d32f2f; }
+.po-msg.ok { color: #2e7d32; }
+html.dark .po-state.on, html.dark .po-msg.ok { color: #81c995; }
+html.dark .po-msg.bad { color: #f28b82; }

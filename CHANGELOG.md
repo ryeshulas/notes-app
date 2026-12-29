@@ -2,6 +2,13 @@
 
 The version shows in the app under the folder menu. Each change gets a new number.
 
+## 0.47.0
+- **Pushover alerts for reminders.** Your Notes server now sends a Pushover alert when a reminder is due, even when no device has Notes open.
+  - Set it up from the folder menu → **🔔 Pushover alerts**: enter your Pushover user key and an API token, tap **Send a test**, then **Save**. Or set `PUSHOVER_USER` and `PUSHOVER_TOKEN` in the stack's environment.
+  - Each alert shows the note's title and first lines (a locked note shows only "Locked note"). It has an **Open the note** link and high priority for notes marked important (you can turn that off).
+  - Each reminder alerts once, and a snoozed or changed reminder alerts again. Reminders that were already overdue when you turned it on aren't sent in a burst.
+  - Optional: turn off the Notes app's own phone notification so you don't get two alerts.
+
 ## 0.46.1
 - Cut, copy and paste fixes:
   - **After copying a drawing**, text you copy afterwards (from the note or any other app) now pastes as text. Before, Ctrl+V kept pasting the old drawing, or nothing in Write mode.

@@ -110,6 +110,18 @@ Use the toolbar button, or right-click a page, link or selection. To update, unz
 folder and click the ↻ on the extension's card in chrome://extensions. Chrome on Android doesn't run extensions;
 there, use **Share → Notes**, which offers to save the link or the link with the page's text.
 
+## Pushover alerts for reminders (optional)
+
+In the app: folder menu → **🔔 Pushover alerts**, then enter your user key and an API token (create an application named
+"Notes" at pushover.net). Or add these to the stack's environment, which take priority over the app setting:
+
+```yaml
+      - PUSHOVER_USER=your-user-key
+      - PUSHOVER_TOKEN=your-app-token
+```
+
+The server checks every 30 seconds and sends each due reminder once.
+
 ## Backups
 
 Back up the whole data folder (e.g. `/volume1/docker/notes/data`) with restic/Backrest. It contains:

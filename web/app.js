@@ -203,11 +203,12 @@ async function prepareImage(file) {
 let syncTimer = null;
 function scheduleSync(ms) { clearTimeout(syncTimer); syncTimer = setTimeout(sync, ms); }
 
-async function api(path, body) {
+async function api(path, body, method = 'POST') {
   const res = await fetch(path, {
-    method: 'POST',
+    method,
     headers: { 'Content-Type': 'application/json', ...(state.token ? { Authorization: `Bearer ${state.token}` } : {}) },
-    body: JSON.stringify(body || {}),
+    body: method === 'GET' ? undefined : JSON.stringify(body || {}),
+    cache: 'no-store',
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(json.error || res.statusText), { status: res.status });
@@ -2306,17 +2307,75 @@ setInterval(checkReminders, 20000);
 setTimeout(checkReminders, 3000);
 navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.type === 'open-note' && getNote(e.data.id)) openNote(e.data.id); });
 // Hand the upcoming reminders to the Android app so it can notify even when closed.
+// (Not when Pushover alerts are on and its own notifications were turned off.)
 var remindTimer = null;   // var: renderList can run before this line
 function pushRemindersSoon() {
   if (!android?.setReminders) return;
   clearTimeout(remindTimer);
   remindTimer = setTimeout(() => {
     const now = Date.now();
-    const list = notes().filter((n) => !n.deleted && n.data.remind?.at > now)
+    const po = pushoverState();
+    const list = po.configured && !po.appAlerts ? [] : notes().filter((n) => !n.deleted && n.data.remind?.at > now)
       .map((n) => ({ id: n.id, title: plainTitle(n) || 'Note', at: n.data.remind.at }));
     try { android.setReminders(JSON.stringify(list)); } catch { /* ignore */ }
   }, 1000);
 }
+
+// ---- Pushover alerts (sent by the server) ----
+function pushoverState() {
+  try { return JSON.parse(localStorage.getItem('pushover') || '{}'); } catch { return {}; }
+}
+function rememberPushover(cfg) {
+  localStorage.setItem('pushover', JSON.stringify({ configured: cfg.configured, appAlerts: cfg.appAlerts }));
+  pushRemindersSoon();
+}
+function showPushover(cfg) {
+  $('#po-state').textContent = cfg.configured
+    ? `On${cfg.fromEnv ? ' (keys set on the server)' : ''}: user key ${cfg.user}`
+    : 'Off. Enter your keys to turn it on.';
+  $('#po-state').classList.toggle('on', !!cfg.configured);
+  $('#po-user').value = ''; $('#po-token').value = '';
+  $('#po-user').placeholder = cfg.configured ? 'Saved (type to change)' : '30-character user key';
+  $('#po-token').placeholder = cfg.configured ? 'Saved (type to change)' : '30-character API token';
+  $('#po-user').disabled = $('#po-token').disabled = !!cfg.fromEnv;
+  $('#po-important').checked = cfg.highForImportant !== false;
+  $('#po-app').checked = cfg.appAlerts !== false;
+  $('#po-app').closest('label').classList.toggle('hidden', !android);
+  $('#po-remove').classList.toggle('hidden', !cfg.configured || !!cfg.fromEnv);
+}
+function poMsg(text, kind = '') { $('#po-msg').textContent = text; $('#po-msg').className = `po-msg ${kind}`; }
+async function refreshPushover() {
+  try { const cfg = await api('/api/pushover', undefined, 'GET'); rememberPushover(cfg); return cfg; } catch { return null; }
+}
+$('#pushover-open').addEventListener('click', async () => {
+  if (drawerMode()) setDrawer(false);
+  poMsg('');
+  $('#pushover-pop').classList.remove('hidden');
+  const cfg = await refreshPushover();
+  if (cfg) showPushover(cfg); else { showPushover({}); poMsg('Connect to your Notes server to change this.', 'bad'); }
+});
+$('#po-cancel').addEventListener('click', () => $('#pushover-pop').classList.add('hidden'));
+$('#po-save').addEventListener('click', async () => {
+  const user = $('#po-user').value.trim(), token = $('#po-token').value.trim();
+  if ((user || token) && !(user && token) && !pushoverState().configured) { poMsg('Enter both the user key and the API token.', 'bad'); return; }
+  try {
+    const cfg = await api('/api/pushover', { user, token, appAlerts: $('#po-app').checked, highForImportant: $('#po-important').checked }, 'PUT');
+    rememberPushover(cfg); showPushover(cfg);
+    poMsg(cfg.configured ? 'Saved. Reminders will now send Pushover alerts.' : 'Saved.', 'ok');
+  } catch (e) { poMsg(e.message, 'bad'); }
+});
+$('#po-test').addEventListener('click', async () => {
+  const user = $('#po-user').value.trim(), token = $('#po-token').value.trim();
+  poMsg('Sending…');
+  try {
+    await api('/api/pushover/test', user && token ? { user, token } : {}, 'POST');
+    poMsg('Sent. Check your phone.', 'ok');
+  } catch (e) { poMsg(e.status === 404 ? 'Update your Notes server to use Pushover.' : e.message, 'bad'); }
+});
+$('#po-remove').addEventListener('click', async () => {
+  try { const cfg = await api('/api/pushover', { remove: true }, 'PUT'); rememberPushover(cfg); showPushover(cfg); poMsg('Pushover alerts are off.', 'ok'); }
+  catch (e) { poMsg(e.message, 'bad'); }
+});
 
 // ---- templates ----
 const B = (s) => ({ t: 'p', s, r: [{ s, b: 1 }] });     // bold heading line
@@ -3786,6 +3845,7 @@ async function init() {
 
   if (android) window.androidOpen();
   sync().then(() => {
+    refreshPushover();
     if (openLater && !state.openId && getNote(openLater)) openNote(openLater);
     return pruneLocalFiles();
   }).catch(() => {});
